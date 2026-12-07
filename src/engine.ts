@@ -35,6 +35,7 @@ export const RULES = {
   promoPerformance: 64,
   promoBoss: 50,
   promoMinQuarters: 4,
+  promoRetryDelay: 2,
   reviewScore: 66,
   reviewQuarters: 2,
   firstYearLayoff: 30,
@@ -247,8 +248,13 @@ export function choose(state: GameState, index: number): GameState {
   return next
 }
 
-export function continueGame(state: GameState): GameState {
+export function canCloseCareer(state: GameState): boolean {
+  return state.phase === 'result' && !state.result?.endingId && state.quarter === 4 && (state.year === 3 || state.year === 5)
+}
+
+export function continueGame(state: GameState, closeCareer = false): GameState {
   if (state.phase !== 'result') return state
+  if (closeCareer && !canCloseCareer(state)) return state
   const next = clone(state)
   if (state.result?.endingId) {
     next.phase = 'ending'
@@ -264,6 +270,7 @@ export function continueGame(state: GameState): GameState {
 
   const collapsed = detectAuto(next)
   if (collapsed) return finish(next, collapsed, collapseText(collapsed))
+  if (closeCareer) return finish(next, 'handover', '年终账单结清，你在交接表的最后一栏签下名字。')
   if (next.quartersPlayed >= RULES.totalQuarters) {
     return finish(
       next,
@@ -455,9 +462,8 @@ function openingCard(state: GameState): Card {
 
 function yearCard(state: GameState): Card {
   if (facesLayoff(state)) return layoffCard(state)
-  if (canPromote(state)) return promoCard(state)
-  if (state.year > 1 && state.performance < 52) return warningCard(state)
-  return partyCard(state)
+  if (state.year > 1 && state.performance < 52 && state.seen[`year-warn-${state.year - 1}`] == null) return warningCard(state)
+  return storyCard(state, true)
 }
 
 function layoffCard(state: GameState): Card {
@@ -498,7 +504,7 @@ function layoffCard(state: GameState): Card {
         ],
       },
       {
-        label: '把成绩和锅摊开',
+        label: '带上交付记录，当面核对责任归属',
         min: { skill: 48 },
         outcomes: [
           {
@@ -520,83 +526,86 @@ function layoffCard(state: GameState): Card {
   })
 }
 
-function promoCard(state: GameState): Card {
+// Previewing an application must leave the story, clock and seeded draw untouched.
+export function promotionOffer(state: GameState): Card | undefined {
+  if (state.phase !== 'result' || !state.result || state.result.endingId || state.card.id.startsWith('year-promo-')) return
+  if (!eligibleForPromotion(state)) return
   const nextName = RANKS[state.rank + 1].name
-  const skillBar = promotionRequirements(state).skill + 12
-  const track: { label: string; min: Partial<StatNeed>; favor: Outcome['favor']; done: string } = state.rank < 2
-    ? {
-        label: '带上已交付的项目，申请晋升',
-        min: { skill: skillBar },
-        favor: { skill: 0.06, luck: 0.2 },
-        done: '你用一个做完的项目回答了所有提问。',
-      }
-    : state.rank < 4
-      ? {
-          label: '用团队复盘和同事反馈申请晋升',
-          min: { colleague: 60 },
-          favor: { colleague: 0.06, luck: 0.2 },
-          done: '有人讲起你替团队挡过的那场会。还有人补了一张当时的排期表。',
-        }
-      : {
-          label: '联合几个部门，提交晋升提案',
-          min: { network: 65 },
-          favor: { network: 0.06, luck: 0.2 },
-          done: '三位原本吵架的负责人在同一份方案上签了字。',
-        }
+  const track = state.rank < 2 ? {
+    question: '评委把项目报告翻到署名那页：「这里面，哪一步是你亲手做的？」',
+    pitch: '挑一个最难的环节，当面讲讲自己怎么做的',
+    evidence: '带上交付前后的两份样本，让评委现场对照',
+    min: { skill: promotionRequirements(state).skill + 12 },
+    favor: { skill: 0.06, luck: 0.2 },
+    feedback: '评委想看两份样本，一份改之前，一份改之后，请你标出自己动过的地方。',
+    revision: '把样本并排贴好，标出自己改的那一步',
+    signed: '评委沿着你画的箭头看完两份样本，在署名旁打了个勾。',
+  } : state.rank < 4 ? {
+    question: '评委把排班表转了半圈：「如果你明天休假，这组人接得住吗？」',
+    pitch: '拿上次交接举例，讲清谁在什么时候接了班',
+    evidence: '请搭过班的同事来演示一次交接',
+    min: { colleague: 60 }, favor: { colleague: 0.06, luck: 0.2 },
+    feedback: '评委在排班表上圈了个空格：两个人同时请假，谁能顶上？',
+    revision: '带上改好的轮班表，请替班同事签字确认',
+    signed: '替班同事在空格里签了名。评委把备用排班表复印了一份留下。',
+  } : {
+    question: '两个部门都把同一周写进了计划。评委指着日历问：「你准备怎么让他们各退一步？」',
+    pitch: '摊开两份排期，说明先交哪一项',
+    evidence: '请两边的负责人带着共同签过字的排期到场',
+    min: { network: 65 }, favor: { network: 0.06, luck: 0.2 },
+    feedback: '两边都同意了排期，还缺一句：临时插单时，究竟谁来拍板？',
+    revision: '请两边把插单时谁来拍板写进排期',
+    signed: '两个负责人在同一个名字下面签了字。评委终于把日历合上了。',
+  }
+  if (state.promotionRetryAt != null) {
+    if (state.quartersPlayed < state.promotionRetryAt) return
+    return present(state, {
+      id: 'year-promo-revision', title: `晋升补件 · ${nextName}`,
+      text: '上次评审已保留名额。人事把待签的任命书发来，补齐评委点名的那份材料就能签发。',
+      choices: [{ label: track.revision, outcomes: [{
+        weight: 1, promote: true, text: `${track.signed}人事确认：你已晋升为${nextName}。`,
+      }] }],
+    })
+  }
+  if (!canPromote(state)) return
+  const hasTime = state.quartersPlayed + RULES.promoRetryDelay < RULES.totalQuarters
+  const missed: Outcome = {
+    weight: 8, text: hasTime
+      ? `本次未通过。${track.feedback}名额会保留，两季后可以补件。`
+      : `本次未通过。${track.feedback}本局剩余时间已赶不上下一次补件。`,
+    delta: { mood: -3 },
+  }
+  const passed: Outcome = {
+    weight: 6, favor: { skill: 0.08, boss: 0.05, luck: 0.45, performance: 0.03 },
+    promote: true, text: `评委在你的名字旁签了字。当天下午，人事发来通知：你已晋升为${nextName}。`,
+    delta: { mood: 3, boss: 3 },
+  }
   return present(state, {
-    id: `year-promo-${state.year}`,
-    title: `晋升答辩 · ${nextName}`,
-    text: `绩效是 {grade}。下一个位子是${nextName}。材料要在这个月底之前变成别人愿意念出声的句子。`,
+    id: 'year-promo-application', title: `申请晋升 · ${nextName}`,
+    text: `${track.question}你已取得报名资格。首次评审可能落选，表现和临场运气都会影响结果。`,
     choices: [
-      {
-        label: '报名晋升，参加个人答辩',
-        outcomes: [
-          {
-            weight: 6,
-            favor: { skill: 0.08, boss: 0.05, luck: 0.45, performance: 0.03 },
-            text: `你讲完的时候，房间里有人在点头。下午的邮件把你的职级写成了${nextName}。`,
-            promote: true,
-            delta: { mood: -3, boss: 5, performance: 3 },
-          },
-          {
-            weight: 10,
-            text: '你讲完了。沉默很礼貌。结果是再锻炼锻炼，锻炼的方式没有人解释。',
-            delta: { mood: -8, boss: -4, performance: -3 },
-          },
-        ],
-      },
-      {
-        label: track.label,
-        min: track.min,
-        outcomes: [
-          {
-            weight: 8,
-            favor: track.favor,
-            text: `${track.done}${nextName}的通知来得干脆。`,
-            promote: true,
-            delta: { boss: 3, performance: 2, mood: 2 },
-          },
-          {
-            weight: 5,
-            text: '事情是真的，排序却没排到你。你把材料存好，存到了明年还能用。',
-            delta: { mood: -5, skill: 2, boss: -2 },
-          },
-        ],
-      },
-      {
-        label: '这次不报名，继续做现在的岗位',
-        detail: '健康会记得这笔账',
-        outcomes: [
-          {
-            weight: 1,
-            text: '你没有报名。电梯里的自己看起来没那么赶。位子还在明年，人得先在。',
-            delta: { mood: 10, health: 8, boss: -3, performance: -4 },
-            flag: { overtime: false },
-          },
-        ],
-      },
+      { label: track.pitch, outcomes: [passed, missed] },
+      { label: track.evidence, min: track.min, outcomes: [
+        { ...passed, weight: 8, favor: track.favor, text: `这次提问都落在你带来的材料上。评审结束，人事请你核对通知上的新职级：${nextName}。` },
+        { ...missed, weight: 5 },
+      ] },
     ],
   })
+}
+
+export function submitPromotion(state: GameState, index: number): GameState {
+  const card = promotionOffer(state)
+  if (!card || !card.choices[index] || card.choices[index].disabled) return state
+  const next = choose({ ...state, phase: 'play', card }, index)
+  next.promotionRetryAt = next.rank === state.rank ? state.quartersPlayed + RULES.promoRetryDelay : undefined
+  return next
+}
+
+// Refresh pending authored scenes on resume without drawing a different event.
+export function refreshPendingCard(state: GameState): GameState {
+  if (state.phase !== 'play') return state
+  const event = [...YEAR_REVIEWS, ...EVENTS].find((entry) => entry.id === state.card.id)
+  return event ? { ...state, card: present(state, event) } : state
 }
 
 function warningCard(state: GameState): Card {
@@ -606,7 +615,7 @@ function warningCard(state: GameState): Card {
     text: '绩效是 {grade}。{lead}把明年的期望说得很具体，具体到像一张还没签字的观察表。',
     choices: [
       {
-        label: '接下个季度的硬仗',
+        label: '接手下季最赶的项目，自己盯排期',
         outcomes: [
           {
             weight: 1,
@@ -617,11 +626,11 @@ function warningCard(state: GameState): Card {
         ],
       },
       {
-        label: '先保证明年不再这样',
+        label: '跟主管约好每周五汇报进度',
         outcomes: [
           {
             weight: 1,
-            text: '你保证了。保证被记成了观察。观察比批评安静，也更难甩掉。',
+            text: '主管当场发来每周五的日历邀请。你点了接受，才看清整串会议的名字叫「绩效观察」。',
             delta: { mood: -4, boss: 1, performance: 2 },
             flag: { pip: true },
           },
@@ -642,18 +651,6 @@ function warningCard(state: GameState): Card {
   })
 }
 
-function partyCard(state: GameState): Card {
-  const review = YEAR_REVIEWS.find((event) => state.seen[event.id] == null)
-    ?? YEAR_REVIEWS[(state.year - 1) % YEAR_REVIEWS.length]
-  const requirements = promotionRequirements(state)
-  const shortfalls = eligibleForPromotion(state)
-    ? (Object.keys(requirements) as (keyof typeof requirements)[])
-      .filter((key) => state[key] < requirements[key])
-      .map((key) => STAT_NAME[key])
-    : []
-  const hint = shortfalls.length ? `离晋升还差${shortfalls.join('、')}。` : ''
-  return present(state, { ...review, text: review.text + hint })
-}
 
 function bustCard(state: GameState): Card {
   return present(state, {
@@ -662,7 +659,7 @@ function bustCard(state: GameState): Card {
     text: '跑道见了底。{lead}把大家叫到一起，说的每句话都像最后一版公告。灯还亮着，亮得有点勉强。',
     choices: [
       {
-        label: '散伙，各自下山',
+        label: '同意停业清算，和同事一起办离职',
         outcomes: [
           {
             weight: 1,
@@ -704,10 +701,17 @@ function bustCard(state: GameState): Card {
   })
 }
 
-function storyCard(state: GameState): Card {
+function storyCard(state: GameState, winter = false): Card {
   const available = EVENTS.filter((event) => isAvailable(event, state))
   const urgent = available.filter((event) => typeof event.urgent === 'function' ? event.urgent(state) : event.urgent)
   if (urgent.length) return present(state, pickWeighted(urgent, eventWeight, state))
+
+  if (winter) {
+    const previousWinter = state.quartersPlayed - RULES.quartersPerYear
+    const hadReview = YEAR_REVIEWS.some((event) => state.seen[event.id] === previousWinter)
+    const freshReviews = YEAR_REVIEWS.filter((event) => state.seen[event.id] == null)
+    if (!hadReview && freshReviews.length) return present(state, pickWeighted(freshReviews, eventWeight, state))
+  }
 
   const fresh = available.filter((event) => state.seen[event.id] == null)
   if (state.quartersPlayed === (state.seed % 2 === 0 ? 2 : 1)) {

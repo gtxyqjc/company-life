@@ -152,6 +152,7 @@ export interface GameState {
   quartersPlayed: number
   rank: number
   quartersInRank: number
+  promotionRetryAt?: number
   money: number
   mood: number
   health: number

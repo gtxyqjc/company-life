@@ -134,6 +134,12 @@ export const NAMES = [
 ]
 
 export const ENDINGS: Ending[] = [
+  {
+    id: 'handover',
+    name: '交班',
+    title: '工位留给下一位',
+    text: '接班的人第一次独自锁了办公室的门。你走到楼下才发现，自己还攥着抽屉钥匙。只好再上去一趟，这回两个人都笑了。',
+  },
   ...CAREER_ENDINGS,
   {
     id: 'apex',

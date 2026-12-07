@@ -2,15 +2,20 @@ import { describe, expect, it } from 'vitest'
 import { COMPANIES, ROLES, companyRoles } from '../src/data'
 import { CAREER_ENDINGS, COMPANY_STORIES } from '../src/career-stories'
 import { EVENTS } from '../src/events'
+import { YEAR_REVIEWS } from '../src/reviews'
 import {
   RULES,
+  canCloseCareer,
   careerSnapshot,
   choose,
   continueGame,
   createGame,
   monthlySalary,
+  promotionOffer,
+  refreshPendingCard,
   requirementReason,
   roundProgress,
+  submitPromotion,
   upgradeGame,
   weightOf,
 } from '../src/engine'
@@ -166,7 +171,7 @@ describe('选择与结局', () => {
     state = calmStep(state)
     state = calmStep(state)
     expect(state.quarter).toBe(4)
-    expect(state.card.id).toBe('year-party')
+    expect(YEAR_REVIEWS.map(({ id }) => id)).toContain(state.card.id)
     expect(roundProgress(state)).toEqual({ round: 4, total: 32, remaining: 29 })
     const next = calmStep(state)
     expect(roundProgress(next)).toEqual({ round: 5, total: 32, remaining: 28 })
@@ -201,6 +206,20 @@ describe('选择与结局', () => {
 })
 
 describe('事件排期', () => {
+  it('不同种子的首个冬季有不同场景，达标也不会被强制送进答辩', () => {
+    const ids = new Set<string>()
+    for (let seed = 1; seed <= 36; seed++) {
+      let state = Object.assign(base('foreign', seed), { quartersInRank: 5, performance: 90, skill: 90, boss: 90 })
+      for (let i = 0; i < 3; i++) state = calmStep(state)
+      ids.add(state.card.id)
+      expect(state.card.id).not.toContain('year-promo')
+      if (YEAR_REVIEWS.some((e) => e.id === state.card.id)) {
+        for (let i = 0; i < 4; i++) state = calmStep(state)
+        expect(YEAR_REVIEWS.some((e) => e.id === state.card.id)).toBe(false)
+      }
+    }
+    expect(ids.size).toBeGreaterThanOrEqual(3)
+  })
   it('各岗位在入职后的第一个普通回合都有专属事件', () => {
     for (const role of ROLES) {
       const state = createGame({ name: '测', companyId: 'foreign', roleId: role.id, attrs: steady, seed: 42 })
@@ -247,6 +266,74 @@ describe('事件排期', () => {
 })
 
 describe('选择提示和长期状态', () => {
+  function eligibleResult(): GameState {
+    const state = base('foreign')
+    Object.assign(state, { year: 2, quarter: 1, quartersPlayed: 4, quartersInRank: 4, skill: 70, boss: 70, performance: 78 })
+    state.card = { id: 'ordinary', title: '午餐', text: '', choices: [{ label: '拼桌', outcomes: [{ weight: 1, text: '吃完了。' }] }] }
+    return choose(state, 0)
+  }
+
+  it('申请完全自愿，预览不消耗随机数；报名可能通过或退回，运气影响通过权重', () => {
+    const state = eligibleResult()
+    const before = structuredClone(state)
+    const offer = promotionOffer(state)!
+    expect(promotionOffer(state)).toEqual(offer)
+    expect(state).toEqual(before)
+    expect(continueGame(state).rank).toBe(state.rank)
+    const success = offer.choices[0].outcomes.find((o) => o.promote)!
+    const miss = offer.choices[0].outcomes.find((o) => !o.promote)!
+    expect(weightOf(success, { ...state, luck: 10 })).toBeGreaterThan(weightOf(success, { ...state, luck: 0 }))
+    expect(weightOf(miss, state)).toBeGreaterThan(0)
+    const ranks = new Set<number>()
+    for (let i = 0; i < 40; i++) {
+      const judged = submitPromotion({ ...state, rng: (i + 1) * 10000 }, 0)
+      ranks.add(judged.rank)
+      expect(judged.quartersPlayed).toBe(state.quartersPlayed)
+      expect(judged.log[1]).toEqual(state.log[0])
+      expect(submitPromotion(judged, 0)).toBe(judged)
+      expect(continueGame(judged).quartersPlayed).toBe(5)
+    }
+    expect(ranks).toEqual(new Set([0, 1]))
+  })
+
+  it('退回后隔两季能补件晋升，读档不重抽，观察期和终局优先', () => {
+    const state = eligibleResult()
+    let rejected = state
+    for (let i = 1; !rejected.promotionRetryAt && i <= 40; i++) rejected = submitPromotion({ ...state, rng: i * 10000 }, 0)
+    expect(rejected.promotionRetryAt).toBe(6)
+    const saved = JSON.parse(JSON.stringify(rejected)) as GameState
+    let next = continueGame(saved)
+    next = choose(next, enabled(next)[0])
+    expect(promotionOffer(next)).toBeUndefined()
+    next = continueGame(next)
+    next = choose(next, enabled(next)[0])
+    expect(promotionOffer(next)?.id).toBe('year-promo-revision')
+    expect(promotionOffer({ ...next, flags: { ...next.flags, pip: true } })).toBeUndefined()
+    expect(promotionOffer({ ...next, result: { ...next.result!, endingId: 'health' } })).toBeUndefined()
+    expect(submitPromotion(next, 0)).toMatchObject({ rank: 1, quartersInRank: 0, promotionRetryAt: undefined })
+  })
+
+  it('第三和第五年冬季可在正常结算后收尾，其他季度照常继续', () => {
+    for (const year of [2, 3, 4, 5, 8]) {
+      const state = { ...eligibleResult(), year, quarter: 4 as const, quartersPlayed: year * 4 - 1 }
+      const normal = continueGame(state)
+      const allowed = year === 3 || year === 5
+      expect(canCloseCareer(state)).toBe(allowed)
+      if (allowed) {
+        const end = continueGame(state, true)
+        expect(end).toMatchObject({ phase: 'ending', endingId: 'handover', money: normal.money, lastTick: normal.lastTick })
+        expect(normal.phase).toBe('play')
+      } else expect(continueGame(state, true)).toBe(state)
+    }
+  })
+
+  it('旧存档停在年会时可以原地读到新台词', () => {
+    const state = base()
+    state.card = { ...YEAR_REVIEWS[0], choices: [{ label: '上台讲一个真的', outcomes: [] }] }
+    const resumed = refreshPendingCard(state)
+    expect(resumed.card.choices[0].label).toContain('救场')
+    expect(resumed.rng).toBe(state.rng)
+  })
   it('引擎检查全部未达到的选择条件', () => {
     const state = base()
     const initialRng = state.rng

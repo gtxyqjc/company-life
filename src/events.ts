@@ -13,7 +13,7 @@ export const CALM_EVENT: EventDef = {
   weight: 0.65,
   choices: [
     {
-      label: '拿来补课',
+      label: '翻出上次没看懂的操作手册，再试一遍',
       detail: '专业会涨，日子过得没那么松',
       outcomes: [
         {
@@ -25,7 +25,7 @@ export const CALM_EVENT: EventDef = {
       ],
     },
     {
-      label: '准点生活',
+      label: '把下班闹钟打开，今晚回家做饭',
       detail: '把加班体质先放下',
       outcomes: [
         {
@@ -37,7 +37,7 @@ export const CALM_EVENT: EventDef = {
       ],
     },
     {
-      label: '帮旁边的人扛一点',
+      label: '问邻座还有哪份表没填，接一份过来',
       outcomes: [
         {
           weight: 1,
@@ -505,15 +505,15 @@ export const EVENTS: EventDef[] = [
   {
     id: 'elevator',
     title: '电梯里只有你和领导',
-    text: '从负一层到十八层。镜子里是两个人，对话还没有开始。你能聊天气，也能聊那个谁都知道但谁都没写进周报的风险。',
+    text: '电梯从负一层往上走。周五要交的样品还没到，周报上却写着「一切正常」。领导收起手机：「最近还顺吧？」',
     choices: [
       {
-        label: '聊那个真风险',
+        label: '告诉领导样品还没到，周五可能交不了',
         outcomes: [
           {
             weight: 2,
             favor: { skill: 0.03, boss: 0.02 },
-            text: '你讲得很短。对方出电梯前说「下午来找我」。下午你真的被找了，而且是带着解法的那种找。',
+            text: '到十八层，你刚好把情况讲完。下午领导把供货商拉进电话，三个人定下了备用交货日。',
             delta: { boss: 8, performance: 5, skill: 2, mood: -2 },
           },
           {
@@ -562,11 +562,11 @@ export const EVENTS: EventDef[] = [
         ],
       },
       {
-        label: '回一句轻松的',
+        label: '回同事一句：「工位灯太好看，多看了一眼」',
         outcomes: [
           {
             weight: 1,
-            text: '你回「灯太好看了所以多看了一眼」。对方回了个笑。这事就这样，轻得刚刚好。',
+            text: '对方翻出昨晚拍的同款灯，角度刚好相反。原来昨晚就隔着一堵墙，谁也没发现对方还在。',
             delta: { colleague: 3, mood: 3, network: 2 },
           },
         ],
@@ -589,11 +589,11 @@ export const EVENTS: EventDef[] = [
   {
     id: 'recruiter',
     title: '猎头的开场白很熟',
-    text: '对方叫出了你的名字、现在的职级，还有一个你只在内部文档里见过的项目代号。咖啡可以用语音喝。开价比你现在的月薪亮了一截。',
+    text: '猎头连你手上项目的内部代号都叫得出来。新岗位开价更高，但他只字没提，上一位为什么走。',
     minQuarter: 4,
     choices: [
       {
-        label: '听听看',
+        label: '接电话，问问这个岗位平时几点下班',
         outcomes: [
           {
             weight: 2,
@@ -630,7 +630,7 @@ export const EVENTS: EventDef[] = [
         ],
       },
       {
-        label: '接下家，走',
+        label: '请猎头安排面试，去新公司谈入职',
         min: { skill: 55 },
         outcomes: [
           {
@@ -657,7 +657,7 @@ export const EVENTS: EventDef[] = [
     minQuarter: 3,
     choices: [
       {
-        label: '埋头把可见的成绩做厚',
+        label: '把今年交付过的项目逐项整理给主管',
         outcomes: [
           {
             weight: 1,
@@ -752,7 +752,7 @@ export const EVENTS: EventDef[] = [
   {
     id: 'cross-team',
     title: '跨部门的会，从对齐开成了对质',
-    text: '幻灯片只放了三页，发言已经进入人身附近。你这组被点到的时候，所有人一起看向桌子中间，那块空着的木头。',
+    text: '周五的交付晚了半天。会上两个部门各拿出一份排期，日期都对不上。主管转向你们组：「你们是哪天接到通知的？」',
     choices: [
       {
         label: '把话题拉回事实',
@@ -766,23 +766,23 @@ export const EVENTS: EventDef[] = [
         ],
       },
       {
-        label: '帮自己组圆回来',
+        label: '替组里解释为什么那天没能交付',
         outcomes: [
           {
             weight: 2,
             favor: { boss: 0.03 },
-            text: '你圆得不算漂亮，但圆完了。组里的人出会议室时拍了拍你的椅背。',
+            text: '你认下了没提前通知的疏漏，也说清了谁在补救。组里的人出会议室时拍了拍你的椅背。',
             delta: { colleague: 5, boss: 4, blame: 1, mood: -3 },
           },
           {
             weight: 2,
-            text: '你圆的时候漏了一个日期。对方抓住它，像抓住一张可以反复使用的票。',
+            text: '你说是周四才接到通知。对方投出周二发的邮件，还贴心地放大了收件人那一栏。',
             delta: { boss: -5, performance: -4, blame: 1, mood: -5 },
           },
         ],
       },
       {
-        label: '不说话，会后私下补',
+        label: '记下两份排期的出入，会后找经手人核对',
         outcomes: [
           {
             weight: 1,
@@ -842,11 +842,11 @@ export const EVENTS: EventDef[] = [
   {
     id: 'retro',
     title: '复盘会需要一个原因',
-    text: '白板写着「不追责」。会议室的空气却在追。每个人的句子都在小心翼翼地绕开自己的工位，最后总会停在某个人旁边。',
+    text: '昨天发给客户的清单少了一页。群里有人催过「先发再核」，交接表上也没有复核栏。今天白板上只写了三个字：「不追责」。',
     minQuarter: 2,
     choices: [
       {
-        label: '把原因写成机制，而不是人名',
+        label: '在交接表上加一栏，请第二个人核对页数',
         min: { skill: 44 },
         outcomes: [
           {
@@ -857,7 +857,7 @@ export const EVENTS: EventDef[] = [
         ],
       },
       {
-        label: '指出真正拍板的那一下',
+        label: '翻出群聊，念出那句「先发再核」',
         outcomes: [
           {
             weight: 2,
@@ -875,7 +875,7 @@ export const EVENTS: EventDef[] = [
         ],
       },
       {
-        label: '自己揽一个小的，让会散掉',
+        label: '认下没数页码这件事，先给客户补发',
         outcomes: [
           {
             weight: 1,
@@ -895,7 +895,7 @@ export const EVENTS: EventDef[] = [
     companies: ['bigtech', 'startup'],
     choices: [
       {
-        label: '接下来，当成年终的一部分',
+        label: '在期权协议上签字，把它算进年终奖',
         outcomes: [
           {
             weight: 1,
@@ -906,7 +906,7 @@ export const EVENTS: EventDef[] = [
         ],
       },
       {
-        label: '要现金，少要点梦',
+        label: '少拿些期权，换一笔现金奖金',
         outcomes: [
           {
             weight: 1,
@@ -916,7 +916,7 @@ export const EVENTS: EventDef[] = [
         ],
       },
       {
-        label: '问问离开时还剩什么',
+        label: '先翻协议，问清离职后还能保留多少期权',
         outcomes: [
           {
             weight: 2,
@@ -936,7 +936,7 @@ export const EVENTS: EventDef[] = [
   {
     id: 'vest',
     title: '解禁窗口开了十五分钟',
-    text: '邮件用恭喜开头。数字第一次可以变成转账。也可以继续留在那张右上的曲线里，假装自己是一个更长的人。',
+    text: '内网第一次允许员工卖出一部分持股。窗口只开十五分钟，倒计时下面有个「确认卖出」，点之前还得自己输一遍密码。',
     once: true,
     urgent: true,
     minQuarter: 14,
@@ -1020,11 +1020,11 @@ export const EVENTS: EventDef[] = [
     minQuarter: 12,
     choices: [
       {
-        label: '把笑话接过去，让它过去',
+        label: '举杯问：「三十五有员工餐半价吗？」',
         outcomes: [
           {
             weight: 1,
-            text: '你接了一句更轻的。桌子松了。你知道这不是解法，只是这个饭局的解法。',
+            text: '最年长的同事举手说要先领半价券。服务员正好端菜进来，认真解释了一遍本店优惠。',
             delta: { colleague: 3, mood: -2, network: 2 },
           },
         ],
@@ -2334,12 +2334,12 @@ export const EVENTS: EventDef[] = [
     roles: ['dev', 'design', 'pm'],
     choices: [
       {
-        label: '组队，做一个自己会用的东西',
+        label: '拉同事做个小工具，专挑大家都有空的饭点',
         outcomes: [
           {
             weight: 2,
             favor: { skill: 0.04, luck: 0.25 },
-            text: '你们做了一个小小的、真能用的工具。它没有改变公司，只改变了你们周五的心情。奖你们拿走了。',
+            text: '工具读完整组日历，推荐大家早上九点吃午饭。台下先笑了，翻完自己的日历又都投了票。你们拿走了那天年假。',
             delta: { skill: 4, network: 5, mood: 8, colleague: 4, performance: 3 },
             flag: { famous: true },
           },
@@ -2351,11 +2351,11 @@ export const EVENTS: EventDef[] = [
         ],
       },
       {
-        label: '不参加，把年假留给真的休息',
+        label: '不报名，周五下班去吃顿热饭',
         outcomes: [
           {
             weight: 1,
-            text: '你没有用一场比赛换一天假。你把那个晚上睡了。有的人问你怎么没来，你说下次。',
+            text: '面刚端上来，比赛群里开始接龙订盒饭。你把手机扣在桌上，请老板再卧个蛋。',
             delta: { health: 4, mood: 4, network: -2 },
           },
         ],
@@ -2365,35 +2365,35 @@ export const EVENTS: EventDef[] = [
   {
     id: 'allhands',
     title: '全员会上留了一段提问时间',
-    text: '麦克风在过道里传递，像一个谁都不想接的接力棒。台上刚讲完一个很好听的未来。好听的未来下面，有一个大家都知道的现在。',
+    text: '台上刚宣布明年要开三个新项目，台下还坐着上个月连续值班的同事。主持人说只剩一个问题，把麦递到你手里。',
     once: true,
     minQuarter: 2,
     weight: 0.6,
     choices: [
       {
-        label: '问一个具体的、不会炸的问题',
+        label: '问新项目什么时候公布排期',
         outcomes: [
           {
             weight: 1,
-            text: '你问了食堂和排期之间那个刚刚好的问题。台上回答了。你没有成为英雄，也没有成为事故。',
+            text: '负责人翻到日历，说周三公布。你刚坐回去，邻座已经发了一个周三早上九点的提醒。',
             delta: { network: 3, boss: 2, mood: 2 },
           },
         ],
       },
       {
-        label: '问那个大家都想问的',
+        label: '问三个新项目会招人，还是让这屋人加班',
         outcomes: [
           {
             weight: 2,
             favor: { luck: 0.3, network: 0.02 },
-            text: '你问了。台上停了两秒，给了一个比稿子真的回答。散会后有陌生人跟你说谢谢。',
+            text: '负责人说预算只批了两个人。后排第一次有人放下手机，举手接着问：「那第三个项目谁排班？」',
             delta: { network: 8, boss: 1, mood: 5 },
             flag: { famous: true },
             gossip: '全员会上那个问题，晚上还在被讨论。',
           },
           {
             weight: 2,
-            text: '你问了。回答很光滑。光滑之后，你的上级找你「对齐一下表达方式」。',
+            text: '负责人回答「大家一起想办法」。散会后主管找到你，问下回能不能先把问题发给他。',
             delta: { boss: -6, mood: -5, network: 3 },
             flag: { famous: true },
           },
@@ -2512,7 +2512,7 @@ export const EVENTS: EventDef[] = [
         ],
       },
       {
-        label: '留下，拿新的票',
+        label: '留下继续做项目，签新的期权协议',
         outcomes: [
           {
             weight: 1,
@@ -2533,7 +2533,7 @@ export const EVENTS: EventDef[] = [
     when: (s) => s.money >= 1600000,
     choices: [
       {
-        label: '就此自由',
+        label: '递交辞职信，用存款给自己放长假',
         outcomes: [
           {
             weight: 1,
@@ -2544,7 +2544,7 @@ export const EVENTS: EventDef[] = [
         ],
       },
       {
-        label: '把数字关进抽屉',
+        label: '把辞职信存进草稿箱，周一照常来',
         outcomes: [
           {
             weight: 1,
@@ -2565,7 +2565,7 @@ export const EVENTS: EventDef[] = [
     when: (s) => s.skill >= 88 && s.rank >= 3,
     choices: [
       {
-        label: '接住，成为那根主心骨',
+        label: '接下全组的疑难问题，做长期负责人',
         outcomes: [
           {
             weight: 1,
@@ -2603,7 +2603,7 @@ export const EVENTS: EventDef[] = [
       !s.flags.overtime,
     choices: [
       {
-        label: '就这样，挺好',
+        label: '告诉新人：「下班铃一响，跟我一起走」',
         outcomes: [
           {
             weight: 1,
@@ -2614,7 +2614,7 @@ export const EVENTS: EventDef[] = [
         ],
       },
       {
-        label: '重新把自己推回牌桌上',
+        label: '向主管报名，接下组里空着的项目',
         outcomes: [
           {
             weight: 1,
@@ -2636,7 +2636,7 @@ export const EVENTS: EventDef[] = [
     when: (s) => s.blame >= 6,
     choices: [
       {
-        label: '认了，换个地方重新做人',
+        label: '把交接单签完，递交辞职信',
         outcomes: [
           {
             weight: 1,

@@ -3,6 +3,7 @@ import { ATTR_META, COMPANIES, ENDINGS, NAMES, PRESETS, RANKS, companyRoles, com
 import {
   RULES,
   attrsError,
+  canCloseCareer,
   careerSummary,
   careerSnapshot,
   choose,
@@ -15,10 +16,13 @@ import {
   monthlyExpense,
   monthlySalary,
   pointsLeft,
+  promotionOffer,
   promotionRequirements,
+  refreshPendingCard,
   roundProgress,
   shareText,
   startingStats,
+  submitPromotion,
   tickLines,
   upgradeGame,
   whenLabel,
@@ -220,7 +224,7 @@ function titleView(): HTMLElement {
     'cover',
     h('div', 'cover-intro',
       h('h1', 'display', '工位人生'),
-      h('p', 'lede', `一季一回合，最多 ${RULES.totalQuarters} 回合。你可以拼晋升、攒够钱离开，也可以给下班后的生活腾个位置。`),
+      h('p', 'lede', `一季一回合，最多 ${RULES.totalQuarters} 回合。想早点下班？第 12 或 20 回合的冬天，你也可以结清年终奖，主动交班。`),
       h('div', 'cover-actions', resume, start, random)),
     h('div', 'cover-art', h('div', 'punch-card', h('i', 'clock-face'))),
     h('div', 'collection', h('h2', 'display', `结局图鉴 ${save.unlocked.length}/${ENDINGS.length}`),
@@ -426,8 +430,37 @@ function gameView(current: GameScreen): HTMLElement {
       state.result.endingId ? '查看结局' : roundProgress(state).remaining === 1 ? '结算最后一季' : '进入下一季',
     )
     next.type = 'button'
-    next.addEventListener('click', advance)
+    next.addEventListener('click', () => advance())
+    const offer = promotionOffer(state)
+    if (offer) {
+      const options = h('div', 'choices')
+      offer.choices.forEach((choice, index) => {
+        const button = h('button', 'choice', choice.label)
+        button.type = 'button'
+        button.disabled = Boolean(choice.disabled)
+        if (choice.disabled) button.append(h('small', 'need', '当前条件不足'))
+        button.addEventListener('click', () => {
+          if (screen.kind !== 'game' || screen.state !== state) return
+          const evaluated = submitPromotion(state, index)
+          if (evaluated === state) return
+          screen.state = evaluated
+          rememberGame(screen)
+          renderGameTransition('choice-result')
+          blip(540)
+        })
+        options.append(button)
+      })
+      outcome.append(h('details', 'game-details promotion-offer', h('summary', '', offer.title),
+        h('p', '', offer.text), options))
+    }
     outcome.append(h('div', 'actions', next))
+    if (canCloseCareer(state)) {
+      const leave = h('button', 'ghost', '结清本季，办理离职')
+      leave.type = 'button'
+      leave.addEventListener('click', () => advance(true))
+      outcome.append(h('details', 'game-details', h('summary', '', '考虑在这里收尾'),
+        h('p', '', '这份工作可以告一段落了。签交接单会在本季工资和年终奖结算后结束本局。'), leave))
+    }
     card.append(outcome)
   } else {
     const choices = h('div', 'choices')
@@ -560,10 +593,16 @@ function promotionDetail(state: GameState): HTMLElement | null {
   if (!nextRank) return null
   const required = promotionRequirements(state)
   const quarters = Math.min(state.quartersInRank, RULES.promoMinQuarters)
+  let status = `当前职级已任职 ${quarters}/${RULES.promoMinQuarters} 季。达标后可在本季事件结果页申请。`
+  if (state.promotionRetryAt != null) {
+    const wait = state.promotionRetryAt - state.quartersPlayed
+    status = wait > 0 ? `评审已留名额，距补件还有 ${wait} 季。` : '评审已留名额，本季事件结束后可补交材料。'
+    if (state.promotionRetryAt >= RULES.totalQuarters) status = '本局剩余时间已赶不上下一次补件。'
+  }
   return h('div', 'promotion-detail',
     h('strong', '', `晋升条件 · ${nextRank.name}`),
     h('p', '', `绩效 ${state.performance}/${required.performance} · 专业 ${state.skill}/${required.skill} · 上级好感 ${state.boss}/${required.boss}`),
-    h('p', '', `当前职级已任职 ${quarters}/${RULES.promoMinQuarters} 季。冬季评审，观察期会暂停晋升。`),
+    h('p', '', status + '观察期内暂停办理。'),
   )
 }
 
@@ -680,9 +719,9 @@ function act(index: number) {
   blip(540)
 }
 
-function advance() {
+function advance(closeCareer = false) {
   if (screen.kind !== 'game' || screen.state.phase !== 'result') return
-  screen.state = continueGame(screen.state)
+  screen.state = continueGame(screen.state, closeCareer)
   rememberGame(screen)
   renderGameTransition('turn-title', true)
   blip(screen.state.phase === 'ending' ? 360 : 480)
@@ -706,7 +745,7 @@ function begin(draft: Draft) {
 function openGame(state: GameState, draft: Draft, saveNow = false) {
   copyNote = ''
   motion = ''
-  screen = { kind: 'game', state, draft, logOpen: false, detailsOpen: false }
+  screen = { kind: 'game', state: refreshPendingCard(state), draft, logOpen: false, detailsOpen: false }
   if (saveNow) rememberGame(screen)
   renderGameTransition(state.phase === 'result' ? 'choice-result' : 'turn-title', true)
 }

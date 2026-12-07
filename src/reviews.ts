@@ -3,38 +3,38 @@ import type { EventDef } from './types'
 export const YEAR_REVIEWS: EventDef[] = [
   {
     id: 'year-party',
-    title: '年会的灯比工位暖',
-    text: `这一年的绩效是 {grade}。抽奖箱在旋转，{lead}在跟每个人碰杯。你手里的杯子还是满的。`,
+    title: '年会抽奖前，主持人把话筒递给了你',
+    text: `抽奖箱卡住了。主持人朝你求救：「帮我撑半分钟？讲讲今年组里谁救过场。」台下的同事已经开始互相指认。`,
     choices: [
       {
-        label: '上台讲一个真的',
+        label: '接过话筒，讲同事救场的糗事',
         outcomes: [
           {
             weight: 2,
             favor: { luck: 0.25, network: 0.02 },
-            text: '你讲了一件今年真正做成的事，没有加形容词。散场时有人来加你，说终于听到人话。',
+            text: '你说上次投影罢工，小陈举着笔记本给三排人巡回放片。小陈站起来补了一句：「胳膊至今没好。」掌声全给了他。',
             delta: { network: 6, boss: 4, mood: 4, performance: 2 },
             flag: { famous: true },
           },
           {
             weight: 2,
-            text: '话筒有回音。你的笑话只逗笑了前两排。后排已经在看手机，你也想看。',
+            text: '你刚讲到小陈举起笔记本，抽奖箱突然转了。小陈在台下冲你举杯：「谢谢啊，最丢人的后半段省了。」',
             delta: { mood: -4, network: 1 },
           },
         ],
       },
       {
-        label: '敬一杯，然后提前走',
+        label: '把话筒递还主持人，跟同桌碰杯先走',
         outcomes: [
           {
             weight: 1,
-            text: '你敬到了该敬的人，外套在抽奖开始前就穿上了。第二天没有头痛，这是今年的隐藏奖金。',
+            text: '你跟同桌碰了杯就去赶车。到家时群里弹出一张照片：大家还围着奖箱，主持人手上多了一把螺丝刀。',
             delta: { boss: 3, health: 5, mood: 4, network: -1 },
           },
         ],
       },
       {
-        label: '趁着气氛谈明年的安排',
+        label: '请邻座的主管聊聊明年想接的项目',
         min: { boss: 48 },
         outcomes: [
           {
@@ -57,7 +57,7 @@ export const YEAR_REVIEWS: EventDef[] = [
         outcomes: [
           {
             weight: 1,
-            text: '你要到了半个同事和一份书面承诺。年报里第一次有一行是按你说的写的。',
+            text: '主管把一位同事每周两个下午排给了你。你让他当场发了日历邀请，才在负责人那一栏写下名字。',
             delta: { performance: 7, boss: 4, health: -3 },
           },
         ],
@@ -91,7 +91,7 @@ export const YEAR_REVIEWS: EventDef[] = [
     text: '财务通知，没花完的年底预算要收回。{lead}让你在今天下班前给个用途。',
     choices: [
       {
-        label: '申请培训，留出时间学个真本事',
+        label: '拿预算报课，顺便把上课时间排进班表',
         outcomes: [
           {
             weight: 1,
@@ -184,7 +184,7 @@ export const YEAR_REVIEWS: EventDef[] = [
         ],
       },
       {
-        label: '先还技术债，减少明年反复救火',
+        label: '把一年里反复出错的那道流程重做一遍',
         min: { skill: 52 },
         outcomes: [
           {
