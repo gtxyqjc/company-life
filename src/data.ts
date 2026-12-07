@@ -1,9 +1,11 @@
 import type { Attrs, Company, Ending, Rank, Role } from './types'
+import { CAREER_ENDINGS } from './career-stories'
 
 export const COMPANIES: Company[] = [
   {
     id: 'bigtech',
-    name: '星河科技',
+    name: '大饼云科技',
+    jobs: { dev: '云平台开发', pm: '增长产品', qa: '发布测试', design: '交互设计', hr: '人才招聘', pr: '品牌公关' },
     short: '大厂',
     lead: '直属主管',
     blurb: '咖啡免费，发量另算。绩效写在墙上，也写在你明年还在不在的那张座位表上。',
@@ -15,7 +17,8 @@ export const COMPANIES: Company[] = [
   },
   {
     id: 'startup',
-    name: '火箭工作室',
+    name: '下轮一定科技',
+    jobs: { dev: '全栈开发', pm: '创始产品', ops: '增长运营', sales: '首单销售', design: '产品设计' },
     short: '创业',
     lead: '联合创始人',
     blurb: 'Title 很大，办公室很小。期权在表格里发着光，工资有时要等融资消息一起到。',
@@ -27,7 +30,8 @@ export const COMPANIES: Company[] = [
   },
   {
     id: 'foreign',
-    name: 'Northwind',
+    name: '自动回复环球',
+    jobs: { sales: '区域客户经理', finance: '区域财务', hr: '人力伙伴', pr: '企业传播', pm: '本地化产品' },
     short: '外企',
     lead: '经理',
     blurb: '邮件礼貌得像问候，假期写进合同。升得慢，周末却真的属于你。',
@@ -39,7 +43,8 @@ export const COMPANIES: Company[] = [
   },
   {
     id: 'soe',
-    name: '锦程集团',
+    name: '章章有据集团',
+    jobs: { ops: '综合运营', finance: '预算会计', hr: '人事专员', pr: '宣传干事', dev: '信息化开发' },
     short: '国企',
     lead: '处长',
     blurb: '稳定是这里的硬通货。茶水间的消息，常常比红头文件先到你耳朵里。',
@@ -51,7 +56,8 @@ export const COMPANIES: Company[] = [
   },
   {
     id: 'outsource',
-    name: '迅达驻场',
+    name: '乙方乙方服务社',
+    jobs: { dev: '驻场开发', qa: '验收测试', pm: '交付产品', sales: '客户拓展', hr: '驻场招聘' },
     short: '外包',
     lead: '驻场经理',
     blurb: '工位在甲方的格子间里。门禁九十天一换，背锅按人天结算。',
@@ -62,12 +68,14 @@ export const COMPANIES: Company[] = [
     layoffFloor: 42,
   },
   {
-    id: 'aquarium', name: '蓝湾海洋馆', short: '文旅', lead: '馆长',
+    id: 'aquarium', name: '鱼已读海洋馆',
+    jobs: { ops: '场馆运营', design: '展陈设计', pr: '海洋科普宣传', finance: '票务会计', sales: '团游销售' }, short: '文旅', lead: '馆长',
     blurb: '旺季看游客，淡季看团购。企鹅可以迟到，你得打卡。',
     salaryMul: 0.94, bonusMul: 1.25, signing: 9500, runway: 99, layoffFloor: 33,
   },
   {
-    id: 'studio', name: '月背影业', short: '影视', lead: '制片人',
+    id: 'studio', name: '再保一条影业',
+    jobs: { design: '影视美术', ops: '制片统筹', pr: '电影宣发', finance: '剧组会计', hr: '剧组招募' }, short: '影视', lead: '制片人',
     blurb: '底薪随组走，年终奖看戏卖得如何。盒饭一直是双拼。',
     salaryMul: 1.06, bonusMul: 1.65, signing: 6500, runway: 99, layoffFloor: 43,
   },
@@ -126,6 +134,7 @@ export const NAMES = [
 ]
 
 export const ENDINGS: Ending[] = [
+  ...CAREER_ENDINGS,
   {
     id: 'apex',
     name: '高升',
@@ -218,8 +227,17 @@ export function companyById(id: string): Company {
   return found
 }
 
-export function roleById(id: string): Role {
+export function companyRoles(id: Company['id']): Role[] {
+  const jobs = companyById(id).jobs
+  return ROLES.flatMap((role) => {
+    const name = jobs[role.id]
+    return name ? [{ ...role, name }] : []
+  })
+}
+
+export function roleById(id: string, companyId?: Company['id']): Role {
   const found = ROLES.find((item) => item.id === id)
   if (!found) throw new Error(`未知岗位：${id}`)
-  return found
+  const name = companyId && companyById(companyId).jobs[found.id]
+  return name ? { ...found, name } : found
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { COMPANIES, ROLES } from '../src/data'
+import { COMPANIES, ROLES, companyRoles } from '../src/data'
+import { CAREER_ENDINGS, COMPANY_STORIES } from '../src/career-stories'
 import { EVENTS } from '../src/events'
 import {
   RULES,
@@ -32,6 +33,34 @@ function calmStep(state: GameState): GameState {
 }
 
 describe('开局', () => {
+  it('同一公司和岗位会抽到不同的开局，指定种子可复现', () => {
+    const cards = new Set<string>()
+    for (let seed = 1; seed <= 48; seed++) {
+      const state = base('bigtech', seed)
+      cards.add(state.card.id)
+      expect(state.card).toEqual(base('bigtech', seed).card)
+      expect(state.seen[state.card.id]).toBe(0)
+    }
+    expect(cards.size).toBeGreaterThanOrEqual(4)
+  })
+
+  it('各公司的支线都能通过真实选择走到对应结局', () => {
+    for (const company of COMPANIES) {
+      const story = COMPANY_STORIES.find((event) => event.companies?.includes(company.id))!
+      expect(CAREER_ENDINGS.some((ending) => ending.id === story.id)).toBe(true)
+      let reached = false
+      for (let seed = 1; seed <= 48 && !reached; seed++) {
+        let state = createGame({ name: '测', attrs: steady, roleId: companyRoles(company.id)[0].id, companyId: company.id, seed })
+        if (state.card.id !== story.id) continue
+        state = playUntil(state, (s) => enabled(s).find((index) => {
+          const end = choose(s, index).result?.endingId
+          return !end || end === story.id
+        }) ?? enabled(s)[0])
+        reached = state.endingId === story.id
+      }
+      expect(reached, company.name).toBe(true)
+    }
+  })
   it('同一颗种子走出同一条季度', () => {
     const left = continueGame(choose(base('startup', 42), 0))
     const right = continueGame(choose(base('startup', 42), 0))
@@ -186,8 +215,9 @@ describe('事件排期', () => {
 describe('选择提示和长期状态', () => {
   it('引擎检查全部未达到的选择条件', () => {
     const state = base()
+    const initialRng = state.rng
     expect(requirementReason(state, { boss: 90, money: 30000 })).toBe('需要 上级好感 90（当前 50）、存款 ¥30,000（当前 ¥20,000）')
-    expect(state.rng).toBe(7)
+    expect(state.rng).toBe(initialRng)
     expect(state.mood).toBe(68)
   })
 

@@ -1,5 +1,5 @@
 import './style.css'
-import { ATTR_META, COMPANIES, ENDINGS, NAMES, PRESETS, RANKS, ROLES, companyById, roleById } from './data'
+import { ATTR_META, COMPANIES, ENDINGS, NAMES, PRESETS, RANKS, companyRoles, companyById, roleById } from './data'
 import {
   RULES,
   attrsError,
@@ -96,6 +96,10 @@ function loadSave(): Save {
     const active = parsed.active
     const valid = (active?.version === 1 || active?.version === 2) && active.draft && active.state?.card?.choices?.length
       && (active.state.phase === 'play' || (active.state.phase === 'result' && active.state.result))
+    if (valid && active.state.phase === 'play' && active.state.card.id.startsWith('year-promo-')) {
+      const deferred = active.state.card.choices.find((choice) => choice.label === '今年让给自己')
+      if (deferred) deferred.label = '这次不报名，继续做现在的岗位'
+    }
     return {
       unlocked: ENDINGS.filter(({ id }) => parsed.unlocked?.includes(id)).map(({ id }) => id),
       last: parsed.last,
@@ -257,12 +261,13 @@ function createView(draft: Draft): HTMLElement {
     button.setAttribute('aria-pressed', company.id === draft.companyId ? 'true' : 'false')
     button.addEventListener('click', () => {
       draft.companyId = company.id
+      if (!company.jobs[draft.roleId]) draft.roleId = companyRoles(company.id)[0].id
       renderCreate(button.id)
     })
     companies.append(button)
   }
   const roles = h('div', 'roles')
-  for (const role of ROLES) {
+  for (const role of companyRoles(draft.companyId)) {
     const button = h('button', 'pick', role.name)
     button.id = `role-${role.id}`
     button.type = 'button'
@@ -352,7 +357,7 @@ function createView(draft: Draft): HTMLElement {
       h('div', 'enrollment-panel',
         h('fieldset', '', h('legend', '', '公司'), companies, h('p', 'selection-note', company.blurb),
           h('p', 'selection-note', companyRule)),
-        h('fieldset', '', h('legend', '', '岗位'), roles, h('p', 'selection-note', roleById(draft.roleId).blurb))),
+        h('fieldset', '', h('legend', '', '岗位'), roles, h('p', 'selection-note', roleById(draft.roleId, draft.companyId).blurb))),
       h('div', 'enrollment-panel',
         h('fieldset', '', h('legend', '', `${RULES.points} 点属性`), presets, attrs),
         h('fieldset', '', h('legend', '', '入职属性预览'), preview), seedOptions)),
@@ -519,7 +524,7 @@ function identity(state: GameState): HTMLElement {
     'div',
     'who',
     face,
-    h('div', 'identity', h('h2', 'display', state.name), h('p', '', `${companyById(state.companyId).name} · ${roleById(state.roleId).name}`)),
+    h('div', 'identity', h('h2', 'display', state.name), h('p', '', `${companyById(state.companyId).name} · ${roleById(state.roleId, state.companyId).name}`)),
   )
 }
 
@@ -648,15 +653,14 @@ function logList(state: GameState): HTMLElement {
 
 function codex(): HTMLElement {
   const list = h('div', 'codex')
-  const unlocked = ENDINGS.filter((ending) => save.unlocked.includes(ending.id))
-  if (unlocked.length === 0) list.append(h('p', 'muted', '还没有结局。先去上一个季度的班。'))
-  for (const ending of unlocked) {
-    const detail = h('details', 'ending')
-    detail.append(h('summary', '', `${ending.name} · ${ending.title}`), h('p', '', ending.text))
-    list.append(detail)
+  for (const ending of ENDINGS) {
+    if (save.unlocked.includes(ending.id)) {
+      list.append(h('details', 'codex-entry', h('summary', '', ending.name),
+        h('strong', '', ending.title), h('p', '', ending.text)))
+    } else {
+      list.append(h('span', 'locked', ending.name))
+    }
   }
-  const locked = ENDINGS.length - unlocked.length
-  if (locked > 0 && unlocked.length > 0) list.append(h('p', 'muted', `还有 ${locked} 种结局没写进档案。`))
   return list
 }
 
@@ -760,10 +764,12 @@ function blankDraft(): Draft {
 }
 
 function randomDraft(): Draft {
+  const company = COMPANIES[Math.floor(Math.random() * COMPANIES.length)]
+  const roles = companyRoles(company.id)
   return {
     name: NAMES[Math.floor(Math.random() * NAMES.length)],
-    companyId: COMPANIES[Math.floor(Math.random() * COMPANIES.length)].id,
-    roleId: ROLES[Math.floor(Math.random() * ROLES.length)].id,
+    companyId: company.id,
+    roleId: roles[Math.floor(Math.random() * roles.length)].id,
     attrs: rollAttrs(),
     seed: '',
   }

@@ -25,6 +25,7 @@ export interface Delta {
 }
 
 export interface Flags {
+  sideProject?: boolean
   mentor: boolean
   rival: boolean
   overtime: boolean
@@ -175,6 +176,7 @@ export interface GameState {
 }
 
 export interface Company {
+  jobs: Partial<Record<RoleId, string>>
   id: CompanyId
   name: string
   short: string

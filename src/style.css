@@ -465,7 +465,13 @@ label.block { display: grid; gap: 6px; margin-top: 14px; font-size: 14px; }
 .log h3 { margin: 0; font-size: 15px; }
 .log p { margin: 2px 0 0; color: var(--muted); font-size: 14px; }
 
-.codex { display: grid; gap: 8px; margin-top: 8px; }
+.codex {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(96px, 100%), 1fr));
+  align-items: start;
+  gap: 8px;
+  margin-top: 14px;
+}
 
 .codex details, .locked {
   background: rgba(255, 255, 255, 0.38);
@@ -474,7 +480,11 @@ label.block { display: grid; gap: 6px; margin-top: 14px; font-size: 14px; }
 }
 
 .codex summary { cursor: pointer; }
-.locked { color: var(--muted); }
+.codex .locked { color: var(--muted); border: 1px dashed var(--line); }
+.codex-entry { border: 1px solid #658a80; }
+.codex-entry[open] { grid-column: 1 / -1; }
+.codex-entry[open] strong { display: block; margin-top: 8px; }
+.codex-entry p { margin: 4px 0; }
 
 .ending { text-align: center; }
 .ending > p { margin: 0; }

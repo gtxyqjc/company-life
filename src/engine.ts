@@ -1,5 +1,6 @@
 import { ATTR_META, RANKS, companyById, roleById } from './data'
 import { CALM_EVENT, EVENTS } from './events'
+import { COMPANY_STORIES, FIRST_DAYS } from './career-stories'
 import { YEAR_REVIEWS } from './reviews'
 import type {
   Attrs,
@@ -15,7 +16,6 @@ import type {
   Flags,
   GameState,
   Outcome,
-  RoleId,
   StatNeed,
   Tick,
 } from './types'
@@ -54,28 +54,6 @@ const STAT_NAME: Record<keyof StatNeed, string> = {
   health: '健康',
   money: '存款',
   luck: '运气',
-}
-
-const COMPANY_OPENING: Record<CompanyId, string> = {
-  bigtech: '前台的屏幕滚动着价值观，每个字你都认识，连在一起就不确定了。工牌照片比你本人更有精神。',
-  startup: '办公室比招聘海报小一号。有人在拼桌子，有人在给投资人回消息，有人问你能不能先用自己的电脑。',
-  foreign: '经理握了手，说了句认真的 welcome aboard。日历邀请从这周一直排到了下个季度。',
-  soe: '门禁要到楼上盖章。茶水间已经有人给你留了位子，也留了问题：你是哪边介绍来的。',
-  aquarium: '入职照拍了三遍。一只企鹅每次都站到你脚边，摄影师最后给它也留了个位置。',
-  studio: '前台让你在保密协议上签字。旁边一个穿龙袍的人正蹲着给共享充电宝续费。',
-  outsource: '工位在甲方的格子间里，电脑是自己的，网线是别人的。门禁有效期写着九十天。',
-}
-
-const ROLE_OPENING: Record<RoleId, string> = {
-  dev: '显示器还没亮，群里已经丢来一个仓库地址，外加一句「你先看这个」。',
-  pm: '入职礼物是一份没有目录的文档，批注比正文多。',
-  design: '共享盘里有四个最终版，分别叫最终、最终2、真的最终、用这个。',
-  ops: '活动明天上线，数据还是占位。有人说你来了就好了。',
-  sales: '客户表里躺着三十个「很有意向」，最近一次跟进停在去年。',
-  hr: '招聘邮箱里躺着两封一模一样的简历，附言分别是本人投递和领导推荐。',
-  finance: '桌上第一张报销单的品名是气氛。附件是一张非常热闹的照片。',
-  pr: '手机已经响了三次。宣传群在讨论一条只有句号的官方回复该用什么语气。',
-  qa: '测试环境挂着。有人说是偶现，有人说是你还没熟悉。',
 }
 
 const LAYOFF_LINE: Record<CompanyId, string> = {
@@ -312,7 +290,7 @@ export function continueGame(state: GameState): GameState {
 
 export function careerSummary(state: GameState): string {
   const company = companyById(state.companyId)
-  const role = roleById(state.roleId)
+  const role = roleById(state.roleId, state.companyId)
   const parts = [`${state.name}在${company.name}做${role.name}。`]
   if (state.flags.married) parts.push('有一桩把项目期挤开的婚礼。')
   else if (state.flags.partner) parts.push('有了一个下班后还想见的人。')
@@ -324,7 +302,7 @@ export function careerSummary(state: GameState): string {
 
 export function shareText(state: GameState, ending?: Ending): string {
   const company = companyById(state.companyId)
-  const role = roleById(state.roleId)
+  const role = roleById(state.roleId, state.companyId)
   const { round, total } = roundProgress(state)
   return [
     ending ? `《工位人生》· ${ending.name}` : '《工位人生》',
@@ -453,54 +431,11 @@ function applyDelta(state: GameState, delta: Delta) {
 }
 
 function openingCard(state: GameState): Card {
-  const company = companyById(state.companyId)
-  const role = roleById(state.roleId)
-  return present(state, {
-    id: 'opening',
-    title: `${company.name}的第一天`,
-    text: `${COMPANY_OPENING[state.companyId]}${ROLE_OPENING[state.roleId]}你的位子在${role.name}这侧，名牌还是一张便签。`,
-    choices: [
-      {
-        label: '先把环境安顿好，今晚把材料读完',
-        detail: '专业会记得你',
-        outcomes: [
-          {
-            weight: 1,
-            text: '你把环境搭通了，也把那叠材料看到了最后一页。第一天没有热闹，但你知道明天从哪下手。',
-            delta: { skill: 5, performance: 4, mood: -2, colleague: -1 },
-          },
-        ],
-      },
-      {
-        label: '挨个打招呼，记住谁管咖啡机',
-        detail: '人比文档先认识你',
-        outcomes: [
-          {
-            weight: 1,
-            text: '你记住了六个人的名字和咖啡机的脾气。下午有人把你拉进了真正有消息的那个群。',
-            delta: { network: 6, colleague: 6, boss: 2, skill: -1, mood: 3 },
-          },
-        ],
-      },
-      {
-        label: `请${company.lead}喝一杯`,
-        detail: '不一定喝得成',
-        outcomes: [
-          {
-            weight: 2,
-            favor: { luck: 0.2, boss: 0.02 },
-            text: `咖啡只喝了二十分钟。${company.lead}记住了你的名字，也把一个小任务交给了你。`,
-            delta: { money: -40, boss: 7, mood: 2, performance: 2 },
-          },
-          {
-            weight: 2,
-            text: '对方下午满了。你把咖啡放在前台，留言写了自己的名字。名字会不会被看见，要到下周才知道。',
-            delta: { money: -40, mood: -2, boss: 1 },
-          },
-        ],
-      },
-    ],
-  })
+  const local = COMPANY_STORIES.filter((event) => event.companies?.includes(state.companyId))
+  const job = EVENTS.filter((event) => event.roles?.length === 1 && isAvailable(event, state))
+  const event = pickWeighted([...FIRST_DAYS, ...local, ...job], eventWeight, state)
+  state.seen[event.id] = 0
+  return present(state, event)
 }
 
 function yearCard(state: GameState): Card {
@@ -575,20 +510,20 @@ function promoCard(state: GameState): Card {
   const skillBar = promotionRequirements(state).skill + 12
   const track: { label: string; min: Partial<StatNeed>; favor: Outcome['favor']; done: string } = state.rank < 2
     ? {
-        label: '拿一件做成的事去讲',
+        label: '带上已交付的项目，申请晋升',
         min: { skill: skillBar },
         favor: { skill: 0.06, luck: 0.2 },
         done: '你用一个做完的项目回答了所有提问。',
       }
     : state.rank < 4
       ? {
-          label: '请团队一起复盘，带上同事的反馈',
+          label: '用团队复盘和同事反馈申请晋升',
           min: { colleague: 60 },
           favor: { colleague: 0.06, luck: 0.2 },
           done: '有人讲起你替团队挡过的那场会。还有人补了一张当时的排期表。',
         }
       : {
-          label: '拉上几个部门，提交一份共同方案',
+          label: '联合几个部门，提交晋升提案',
           min: { network: 65 },
           favor: { network: 0.06, luck: 0.2 },
           done: '三位原本吵架的负责人在同一份方案上签了字。',
@@ -599,7 +534,7 @@ function promoCard(state: GameState): Card {
     text: `绩效是 {grade}。下一个位子是${nextName}。材料要在这个月底之前变成别人愿意念出声的句子。`,
     choices: [
       {
-        label: '去做答辩',
+        label: '报名晋升，参加个人答辩',
         outcomes: [
           {
             weight: 6,
@@ -634,7 +569,7 @@ function promoCard(state: GameState): Card {
         ],
       },
       {
-        label: '今年让给自己',
+        label: '这次不报名，继续做现在的岗位',
         detail: '健康会记得这笔账',
         outcomes: [
           {
@@ -760,7 +695,7 @@ function storyCard(state: GameState): Card {
   if (urgent.length) return present(state, pickWeighted(urgent, eventWeight, state))
 
   const fresh = available.filter((event) => state.seen[event.id] == null)
-  if (state.quartersPlayed === 2) {
+  if (state.quartersPlayed === (state.seed % 2 === 0 ? 2 : 1)) {
     const local = fresh.filter((event) => event.companies?.length === 1)
     if (local.length) return present(state, pickWeighted(local, eventWeight, state))
   }
@@ -810,7 +745,7 @@ function present(
 
 function fill(text: string, state: GameState): string {
   const company = companyById(state.companyId)
-  const role = roleById(state.roleId)
+  const role = roleById(state.roleId, state.companyId)
   const values = {
     name: state.name,
     company: company.name,

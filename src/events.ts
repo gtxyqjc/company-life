@@ -1,4 +1,5 @@
 import type { EventDef } from './types'
+import { CAREER_FINALES, COMPANY_STORIES } from './career-stories'
 import { WORKPLACE_EVENTS } from './workplace-events'
 
 export const CALM_EVENT: EventDef = {
@@ -45,6 +46,8 @@ export const CALM_EVENT: EventDef = {
 }
 
 export const EVENTS: EventDef[] = [
+  ...COMPANY_STORIES,
+  ...CAREER_FINALES,
   ...WORKPLACE_EVENTS,
   CALM_EVENT,
   {
