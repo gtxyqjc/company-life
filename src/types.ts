@@ -1,6 +1,6 @@
-export type RoleId = 'dev' | 'pm' | 'design' | 'ops' | 'sales' | 'qa'
+export type RoleId = 'dev' | 'pm' | 'design' | 'ops' | 'sales' | 'qa' | 'hr' | 'finance' | 'pr'
 
-export type CompanyId = 'bigtech' | 'startup' | 'foreign' | 'soe' | 'outsource'
+export type CompanyId = 'bigtech' | 'startup' | 'foreign' | 'soe' | 'outsource' | 'aquarium' | 'studio'
 
 export interface Attrs {
   skill: number

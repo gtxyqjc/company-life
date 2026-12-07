@@ -61,6 +61,8 @@ const COMPANY_OPENING: Record<CompanyId, string> = {
   startup: '办公室比招聘海报小一号。有人在拼桌子，有人在给投资人回消息，有人问你能不能先用自己的电脑。',
   foreign: '经理握了手，说了句认真的 welcome aboard。日历邀请从这周一直排到了下个季度。',
   soe: '门禁要到楼上盖章。茶水间已经有人给你留了位子，也留了问题：你是哪边介绍来的。',
+  aquarium: '入职照拍了三遍。一只企鹅每次都站到你脚边，摄影师最后给它也留了个位置。',
+  studio: '前台让你在保密协议上签字。旁边一个穿龙袍的人正蹲着给共享充电宝续费。',
   outsource: '工位在甲方的格子间里，电脑是自己的，网线是别人的。门禁有效期写着九十天。',
 }
 
@@ -70,6 +72,9 @@ const ROLE_OPENING: Record<RoleId, string> = {
   design: '共享盘里有四个最终版，分别叫最终、最终2、真的最终、用这个。',
   ops: '活动明天上线，数据还是占位。有人说你来了就好了。',
   sales: '客户表里躺着三十个「很有意向」，最近一次跟进停在去年。',
+  hr: '招聘邮箱里躺着两封一模一样的简历，附言分别是本人投递和领导推荐。',
+  finance: '桌上第一张报销单的品名是气氛。附件是一张非常热闹的照片。',
+  pr: '手机已经响了三次。宣传群在讨论一条只有句号的官方回复该用什么语气。',
   qa: '测试环境挂着。有人说是偶现，有人说是你还没熟悉。',
 }
 
@@ -78,6 +83,8 @@ const LAYOFF_LINE: Record<CompanyId, string> = {
   startup: '创始人难得把语气放慢。慢本身就是消息。',
   foreign: '经理说这是组织调整，每个词都挑过，像一封不会伤人的信。',
   soe: '谈话没有出现「裁员」两个字。出现的是「岗位优化」和一杯已经凉了的茶。',
+  aquarium: '淡季排班表贴出来了。馆长把你叫进办公室，窗外的企鹅隔着玻璃看着你们。',
+  studio: '制片人合上通告单。下一个项目的预算只够拍半场雨戏，你的名字也从通告上消失了。',
   outsource: '甲方的名额少了一个。少的那个，驻场经理看着你。',
 }
 
@@ -236,36 +243,6 @@ export function requirementReason(state: GameState, min?: Partial<StatNeed>): st
     }
   }
   return missing.length ? `需要 ${missing.join('、')}` : undefined
-}
-
-export function choicePreview(state: GameState, choice: ChoiceDef) {
-  const weighted = choice.outcomes.filter((outcome) => weightOf(outcome, state) > 0)
-  const outcomes = weighted.length ? weighted : choice.outcomes.slice(0, 1)
-  const changes = new Map<string, string[]>()
-  let endings = 0
-  for (const outcome of outcomes) {
-    const projected = { ...state, flags: { ...state.flags } }
-    if (applyOutcome(projected, outcome)) endings += 1
-    for (const { label, text } of diffChips(state, projected)) {
-      const values = changes.get(label) ?? []
-      values.push(text)
-      changes.set(label, values)
-    }
-  }
-  const varied = outcomes.length > 1
-  const effects = Array.from(changes).slice(0, 4).map(([label, values]) => {
-    if (values.length === outcomes.length && values.every((value) => value === values[0])) {
-      return `${label} ${values[0]}`
-    }
-    const signed = values.map((value) => value[0])
-    if (signed.every((sign) => sign === '+')) return `${label}可能上升`
-    if (signed.every((sign) => sign === '-')) return `${label}可能下降`
-    return `${label}可能变化`
-  })
-  return {
-    text: [varied ? '结果有变化' : '', ...effects].filter(Boolean).join(' · '),
-    ends: endings > 0 ? (endings === outcomes.length ? '会结束本局' : '可能结束本局') : undefined,
-  }
 }
 
 export function choose(state: GameState, index: number): GameState {
@@ -783,6 +760,10 @@ function storyCard(state: GameState): Card {
   if (urgent.length) return present(state, pickWeighted(urgent, eventWeight, state))
 
   const fresh = available.filter((event) => state.seen[event.id] == null)
+  if (state.quartersPlayed === 2) {
+    const local = fresh.filter((event) => event.companies?.length === 1)
+    if (local.length) return present(state, pickWeighted(local, eventWeight, state))
+  }
   const specialty = fresh.filter((event) => event.roles?.length === 1)
   const recentlyFeatured = EVENTS.some((event) =>
     event.roles?.length === 1 && event.roles[0] === state.roleId

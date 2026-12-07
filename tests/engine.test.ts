@@ -4,7 +4,6 @@ import { EVENTS } from '../src/events'
 import {
   RULES,
   choose,
-  choicePreview,
   continueGame,
   createGame,
   monthlySalary,
@@ -185,21 +184,8 @@ describe('事件排期', () => {
 })
 
 describe('选择提示和长期状态', () => {
-  it('显示实际数值、全部缺失条件和可能的提前结局', () => {
+  it('引擎检查全部未达到的选择条件', () => {
     const state = base()
-    const choice = {
-      label: '选择',
-      outcomes: [
-        { weight: 0, text: '不会发生', delta: { mood: -80 } },
-        { weight: 1, text: '离开', ending: 'hop', delta: { mood: 5 } },
-        { weight: 1, text: '留下', delta: { mood: 5, money: -100 } },
-      ],
-    }
-    expect(choicePreview(state, choice)).toEqual({
-      text: '结果有变化 · 心情 +5 · 存款可能下降',
-      ends: '可能结束本局',
-    })
-    expect(choicePreview(state, { ...choice, outcomes: choice.outcomes.slice(1, 2) }).ends).toBe('会结束本局')
     expect(requirementReason(state, { boss: 90, money: 30000 })).toBe('需要 上级好感 90（当前 50）、存款 ¥30,000（当前 ¥20,000）')
     expect(state.rng).toBe(7)
     expect(state.mood).toBe(68)
@@ -256,6 +242,17 @@ describe('选择提示和长期状态', () => {
 })
 
 describe('自动对局', () => {
+  it('所有公司和岗位组合都能走到结局', () => {
+    for (const company of COMPANIES) {
+      for (const role of ROLES) {
+        const state = createGame({ name: '测', companyId: company.id, roleId: role.id, attrs: steady, seed: 7 })
+        const end = playUntil(state, (next) => pickSlot(next, next.quartersPlayed))
+        expect(end.endingId, `${company.name} · ${role.name}`).toBeTruthy()
+        expect(roundProgress(end).round).toBeLessThanOrEqual(RULES.totalQuarters)
+      }
+    }
+  })
+
   it('不同活法会碰到不同结局', () => {
     const endings = new Set<string>()
     let quarters = 0

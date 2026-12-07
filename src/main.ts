@@ -5,7 +5,6 @@ import {
   attrsError,
   careerSummary,
   choose,
-  choicePreview,
   continueGame,
   createGame,
   faceOf,
@@ -14,7 +13,6 @@ import {
   layoffThreshold,
   monthlyExpense,
   monthlySalary,
-  overtimeHealthCost,
   pointsLeft,
   promotionRequirements,
   roundProgress,
@@ -181,7 +179,7 @@ function shell(body: Node): HTMLElement {
     mute.textContent = muted ? '声音关' : '声音开'
     mute.setAttribute('aria-pressed', String(muted))
   })
-  return h('main', 'folder', h('div', 'topbar', h('div', 'tab', '人事档案'), mute), body)
+  return h('main', 'folder', h('div', 'topbar', h('div', 'tab', '工位人生 / 人事档案'), mute), body)
 }
 
 function view(): HTMLElement {
@@ -214,16 +212,14 @@ function titleView(): HTMLElement {
   const last = save.last ? ENDINGS.find((ending) => ending.id === save.last?.endingId) : undefined
   return h(
     'section',
-    'stack',
-    h('div', 'seal', '在职'),
-    h('h1', 'display', '工位人生'),
-    h('p', 'lede', `一季一回合，最多 ${RULES.totalQuarters} 回合。你可以拼晋升、攒够钱离开，也可以给下班后的生活腾个位置。`),
-    resume,
-    start,
-    random,
-    last ? h('p', 'muted', `上次：${save.last?.name ?? ''} · ${last.name}`) : null,
-    h('h2', 'display', `结局图鉴 ${save.unlocked.length}/${ENDINGS.length}`),
-    codex(),
+    'cover',
+    h('div', 'cover-intro',
+      h('h1', 'display', '工位人生'),
+      h('p', 'lede', `一季一回合，最多 ${RULES.totalQuarters} 回合。你可以拼晋升、攒够钱离开，也可以给下班后的生活腾个位置。`),
+      h('div', 'cover-actions', resume, start, random)),
+    h('div', 'cover-art', h('div', 'punch-card', h('i', 'clock-face'))),
+    h('div', 'collection', h('h2', 'display', `结局图鉴 ${save.unlocked.length}/${ENDINGS.length}`),
+      last ? h('p', 'muted', `上次：${save.last?.name ?? ''} · ${last.name}`) : null, codex()),
   )
 }
 
@@ -267,7 +263,7 @@ function createView(draft: Draft): HTMLElement {
   }
   const roles = h('div', 'roles')
   for (const role of ROLES) {
-    const button = h('button', 'pick', h('strong', '', role.name), h('span', '', role.blurb))
+    const button = h('button', 'pick', role.name)
     button.id = `role-${role.id}`
     button.type = 'button'
     button.setAttribute('aria-pressed', role.id === draft.roleId ? 'true' : 'false')
@@ -350,14 +346,16 @@ function createView(draft: Draft): HTMLElement {
   const form = h(
     'form',
     'stack create-form',
-    back,
+    h('div', 'form-heading', h('h1', 'display', '入职登记'), back),
     h('div', 'name-row', h('label', 'block', '名字', name), rollName),
-    h('fieldset', '', h('legend', '', '公司'), companies, h('p', 'selection-note', company.blurb),
-      h('p', 'selection-note', companyRule)),
-    h('fieldset', '', h('legend', '', '岗位'), roles),
-    h('fieldset', '', h('legend', '', `${RULES.points} 点属性`), presets, attrs),
-    h('fieldset', '', h('legend', '', '入职属性预览'), preview),
-    seedOptions,
+    h('div', 'enrollment-grid',
+      h('div', 'enrollment-panel',
+        h('fieldset', '', h('legend', '', '公司'), companies, h('p', 'selection-note', company.blurb),
+          h('p', 'selection-note', companyRule)),
+        h('fieldset', '', h('legend', '', '岗位'), roles, h('p', 'selection-note', roleById(draft.roleId).blurb))),
+      h('div', 'enrollment-panel',
+        h('fieldset', '', h('legend', '', `${RULES.points} 点属性`), presets, attrs),
+        h('fieldset', '', h('legend', '', '入职属性预览'), preview), seedOptions)),
     h('div', 'create-submit', h('p', 'selection-note', profileStatus(draft)), start),
   )
   form.addEventListener('submit', (event) => {
@@ -432,14 +430,7 @@ function gameView(current: GameScreen): HTMLElement {
       button.type = 'button'
       button.disabled = Boolean(choice.disabled)
       button.append(h('span', 'choice-label', h('span', 'key', String(index + 1)), choice.label))
-      if (choice.disabled) {
-        button.append(h('small', 'need', choice.disabled))
-      } else {
-        const preview = choicePreview(state, choice)
-        const impact = preview.text || choice.detail
-        if (impact) button.append(h('small', 'choice-impact', impact))
-        if (preview.ends) button.append(h('small', 'choice-risk', preview.ends))
-      }
+      if (choice.disabled) button.append(h('small', 'need', '当前条件不足'))
       button.addEventListener('click', () => act(index))
       choices.append(button)
     })
@@ -466,18 +457,13 @@ function gameView(current: GameScreen): HTMLElement {
   home.addEventListener('click', showTitle)
   return h(
     'section',
-    '',
-    identity(state),
+    'game-board',
     roundStatus(state),
-    metrics(state),
-    h('div', 'bars', bar('心情', state.mood, 'mood'), bar('健康', state.health, 'health')),
-    riskNotice(state),
-    card,
-    pills(state),
-    gameDetails(current),
-    h('div', 'actions', logButton, home),
-    log,
-    storageUnavailable ? h('p', 'error', '浏览器无法保存本局，刷新后会丢失进度。') : null,
+    h('aside', 'employee-file', identity(state), metrics(state), attributes(state), pills(state)),
+    h('div', 'story-column', card, riskNotice(state), gameDetails(current),
+      h('div', 'actions', logButton, home), log,
+      storageUnavailable ? h('p', 'error', '浏览器无法保存本局，刷新后会丢失进度。') : null),
+
   )
 }
 
@@ -506,14 +492,11 @@ function endingView({ state, draft }: GameScreen): HTMLElement {
   return h(
     'section',
     'ending stack',
-    h('div', ending && ending.name.length > 2 ? 'seal big small' : 'seal big', ending?.name ?? '结局'),
-    heading,
-    roundStatus(state),
-    h('p', '', ending?.text ?? state.result?.text),
-    state.result?.chips.length ? chips(state.result.chips) : null,
-    h('p', 'summary', careerSummary(state)),
-    settlement(state),
-    h(
+    h('div', 'ending-story',
+      h('div', ending && ending.name.length > 2 ? 'seal big small' : 'seal big', ending?.name ?? '结局'),
+      heading, h('p', '', ending?.text ?? state.result?.text),
+      state.result?.chips.length ? chips(state.result.chips) : null),
+    h('div', 'ending-record', roundStatus(state), h('p', 'summary', careerSummary(state)), settlement(state), h(
       'div',
       'stats',
       metric('存款', formatMoney(state.money)),
@@ -522,7 +505,7 @@ function endingView({ state, draft }: GameScreen): HTMLElement {
       metric('心情', state.mood),
       metric('健康', state.health),
       metric('月薪', formatMoney(monthlySalary(state))),
-    ),
+    )),
     h('div', 'actions', again, copy, fresh),
     h('p', 'note', copyNote || (storageUnavailable ? '浏览器无法保存本次结局。' : '')),
   )
@@ -545,20 +528,14 @@ function metrics(state: GameState): HTMLElement {
     'div',
     'metrics',
     h('div', '', h('span', 'grade', '存款'), h('b', '', formatMoney(state.money)), h('span', '', `月薪 ${formatMoney(monthlySalary(state))}`)),
-    h('div', '', h('span', 'grade', '绩效'), h('div', 'grade', h('b', '', grade(state.performance)), String(state.performance)), h('span', '', RANKS[state.rank].name)),
+    h('div', '', h('span', 'grade', '职级'), h('b', '', RANKS[state.rank].name)),
   )
 }
 
 function gameDetails(current: GameScreen): HTMLElement {
   const { state } = current
   const details = h('details', 'game-details',
-    h('summary', '', '属性与季度账单'),
-    h('div', 'bars',
-      bar('专业', state.skill, ''),
-      bar('人脉', state.network, ''),
-      bar('上级好感', state.boss, ''),
-      bar('同事好感', state.colleague, ''),
-    ),
+    h('summary', '', '晋升与季度账单'),
     h('p', 'muted', `每月固定开销 ${formatMoney(monthlyExpense(state))}。健康或心情归零，或存款降至 ${formatMoney(RULES.debt)}，本局会提前结束。`),
     promotionDetail(state),
     settlement(state),
@@ -605,10 +582,20 @@ function riskNotice(state: GameState): HTMLElement | null {
   return null
 }
 
-function bar(label: string, value: number, tone: string): HTMLElement {
-  const fill = h('div', tone ? `fill ${tone}` : 'fill')
-  fill.style.width = `${Math.max(0, Math.min(100, value))}%`
-  return h('div', 'bar', h('div', 'bar-top', h('span', '', label), h('span', '', String(value))), h('div', 'track', fill))
+function attributes(state: GameState): HTMLElement {
+  const items: [string, number, number][] = [
+    ['专业', state.skill, 100], ['人脉', state.network, 100], ['绩效 ' + grade(state.performance), state.performance, 100],
+    ['上级好感', state.boss, 100], ['同事好感', state.colleague, 100], ['心情', state.mood, 100],
+    ['健康', state.health, 100], ['体力', state.stamina, RULES.maxAttr], ['运气', state.luck, RULES.maxAttr],
+  ]
+  return h('div', 'attribute-grid', ...items.map(([label, value, max]) => {
+    const meter = h('meter', '')
+    meter.max = max
+    meter.value = value
+    meter.setAttribute('aria-label', label)
+    const score = max === 100 ? String(value) : `${value}/${max}`
+    return h('div', 'attribute', h('span', '', label), h('b', '', score), meter)
+  }))
 }
 
 function pills(state: GameState): HTMLElement {
@@ -620,7 +607,7 @@ function pills(state: GameState): HTMLElement {
   if (state.equity > 0) box.append(h('span', 'pill', `期权 ${state.equity}`))
   if (state.blame > 0) box.append(h('span', 'pill danger', `背锅 ${state.blame}`))
   const flags: [boolean, string][] = [
-    [state.flags.overtime, `加班 · 每季健康 -${overtimeHealthCost(state.stamina)}`],
+    [state.flags.overtime, '加班中'],
     [state.flags.remote, '远程'],
     [state.flags.house, '有房'],
     [state.flags.partner && !state.flags.married, '有伴'],

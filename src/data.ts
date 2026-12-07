@@ -61,6 +61,16 @@ export const COMPANIES: Company[] = [
     runway: 99,
     layoffFloor: 42,
   },
+  {
+    id: 'aquarium', name: '蓝湾海洋馆', short: '文旅', lead: '馆长',
+    blurb: '旺季看游客，淡季看团购。企鹅可以迟到，你得打卡。',
+    salaryMul: 0.94, bonusMul: 1.25, signing: 9500, runway: 99, layoffFloor: 33,
+  },
+  {
+    id: 'studio', name: '月背影业', short: '影视', lead: '制片人',
+    blurb: '底薪随组走，年终奖看戏卖得如何。盒饭一直是双拼。',
+    salaryMul: 1.06, bonusMul: 1.65, signing: 6500, runway: 99, layoffFloor: 43,
+  },
 ]
 
 export const ROLES: Role[] = [
@@ -70,6 +80,9 @@ export const ROLES: Role[] = [
   { id: 'ops', name: '运营', blurb: '活动、数据和下一轮复盘' },
   { id: 'sales', name: '销售', blurb: '业绩是这个季度的天气' },
   { id: 'qa', name: '测试', blurb: '环境安静的时候，才轮到你被点名' },
+  { id: 'hr', name: '人事', blurb: '招人、带新人，还得解释那台考勤机' },
+  { id: 'finance', name: '财务', blurb: '替每一笔钱找到能说得通的科目' },
+  { id: 'pr', name: '公关', blurb: '让官号在热搜上安全降落' },
 ]
 
 export const RANKS: Rank[] = [

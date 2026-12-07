@@ -1,4 +1,5 @@
 import type { EventDef } from './types'
+import { WORKPLACE_EVENTS } from './workplace-events'
 
 export const CALM_EVENT: EventDef = {
   id: 'calm',
@@ -44,6 +45,7 @@ export const CALM_EVENT: EventDef = {
 }
 
 export const EVENTS: EventDef[] = [
+  ...WORKPLACE_EVENTS,
   CALM_EVENT,
   {
     id: 'req-change',
