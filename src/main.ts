@@ -1,6 +1,7 @@
 import './style.css'
-import { ATTR_META, COMPANIES, ENDINGS, NAMES, PRESETS, RANKS, ROLES } from './data'
+import { ATTR_META, COMPANIES, ENDINGS, NAMES, PRESETS, RANKS, ROLES, companyById, roleById } from './data'
 import {
+  RULES,
   attrsError,
   careerSummary,
   choose,
@@ -10,6 +11,8 @@ import {
   formatMoney,
   grade,
   monthlySalary,
+  pointsLeft,
+  roundProgress,
   shareText,
   startingStats,
   tickLines,
@@ -18,10 +21,12 @@ import {
 import type { Attrs, CompanyId, GameState, RoleId } from './types'
 
 const SAVE_KEY = 'gongwei-life-v1'
+const MUTE_KEY = 'gongwei-mute'
 
 interface Save {
   unlocked: string[]
   last?: { endingId: string; name: string; when: string }
+  active?: { version: 1; state: GameState; draft: Draft }
 }
 
 interface Draft {
@@ -35,22 +40,31 @@ interface Draft {
 type Screen =
   | { kind: 'title' }
   | { kind: 'create'; draft: Draft }
-  | { kind: 'game'; state: GameState; logOpen: boolean }
+  | GameScreen
+
+interface GameScreen {
+  kind: 'game'
+  state: GameState
+  draft: Draft
+  logOpen: boolean
+  detailsOpen: boolean
+}
 
 const found = document.querySelector('#app')
 if (!found) throw new Error('找不到页面容器')
 const app: Element = found
 
 let screen: Screen = { kind: 'title' }
-let save = loadSave()
-let lastDraft: Draft | null = null
-let muted = localStorage.getItem('gongwei-mute') === '1'
+const save = loadSave()
+let muted = readStored(MUTE_KEY) === '1'
+let storageUnavailable = false
 let copyNote = ''
 let motion = ''
 let audio: AudioContext | null = null
 
 window.addEventListener('keydown', (event) => {
   if (screen.kind !== 'game' || screen.state.phase !== 'play') return
+  if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return
   if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return
   if (!/^[1-9]$/.test(event.key)) return
   const index = Number(event.key) - 1
@@ -61,13 +75,29 @@ window.addEventListener('keydown', (event) => {
 
 render()
 
+function readStored(key: string): string | null {
+  try {
+    return localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
 function loadSave(): Save {
   try {
-    const raw = localStorage.getItem(SAVE_KEY)
+    const raw = readStored(SAVE_KEY)
     if (!raw) return { unlocked: [] }
-    const parsed = JSON.parse(raw) as Save
+    const parsed = JSON.parse(raw) as Partial<Save> | null
     if (!parsed || !Array.isArray(parsed.unlocked)) return { unlocked: [] }
-    return parsed
+    const active = parsed.active
+    return {
+      unlocked: ENDINGS.filter(({ id }) => parsed.unlocked?.includes(id)).map(({ id }) => id),
+      last: parsed.last,
+      active: active?.version === 1 && active.draft && active.state?.card?.choices?.length
+        && (active.state.phase === 'play' || (active.state.phase === 'result' && active.state.result))
+        ? active
+        : undefined,
+    }
   } catch {
     return { unlocked: [] }
   }
@@ -76,13 +106,21 @@ function loadSave(): Save {
 function persist() {
   try {
     localStorage.setItem(SAVE_KEY, JSON.stringify(save))
+    storageUnavailable = false
   } catch {
-    // 隐私模式下图鉴留不住，这一局仍然可以玩完。
+    storageUnavailable = true
   }
 }
 
-function unlock(id: string) {
-  if (!save.unlocked.includes(id)) save.unlocked.push(id)
+function rememberGame(current: GameScreen) {
+  const { state, draft } = current
+  if (state.phase === 'ending' && state.endingId) {
+    if (!save.unlocked.includes(state.endingId)) save.unlocked.push(state.endingId)
+    save.last = { endingId: state.endingId, name: state.name, when: whenLabel(state) }
+    delete save.active
+  } else {
+    save.active = { version: 1, state, draft }
+  }
   persist()
 }
 
@@ -107,6 +145,20 @@ function render() {
   app.replaceChildren(shell(view()))
 }
 
+function renderGameTransition(target: string, fromTop = false) {
+  render()
+  if (fromTop) window.scrollTo(0, 0)
+  const heading = document.getElementById(target)
+  heading?.focus({ preventScroll: true })
+  if (!fromTop) heading?.scrollIntoView({ block: 'nearest' })
+}
+
+function showTitle() {
+  screen = { kind: 'title' }
+  render()
+  window.scrollTo(0, 0)
+}
+
 function shell(body: Node): HTMLElement {
   const mute = h('button', 'ghost tiny', muted ? '声音关' : '声音开')
   mute.type = 'button'
@@ -114,39 +166,52 @@ function shell(body: Node): HTMLElement {
   mute.addEventListener('click', () => {
     muted = !muted
     try {
-      localStorage.setItem('gongwei-mute', muted ? '1' : '0')
+      localStorage.setItem(MUTE_KEY, muted ? '1' : '0')
     } catch {
       // 记不住开关也不影响这一局。
     }
     if (!muted) blip(620)
-    render()
+    mute.textContent = muted ? '声音关' : '声音开'
+    mute.setAttribute('aria-pressed', String(muted))
   })
-  return h('div', 'folder', h('div', 'topbar', h('div', 'tab', '人事档案'), mute), body)
+  return h('main', 'folder', h('div', 'topbar', h('div', 'tab', '人事档案'), mute), body)
 }
 
 function view(): HTMLElement {
   if (screen.kind === 'title') return titleView()
   if (screen.kind === 'create') return createView(screen.draft)
-  return screen.state.phase === 'ending' ? endingView(screen.state) : gameView(screen)
+  return screen.state.phase === 'ending' ? endingView(screen) : gameView(screen)
 }
 
 function titleView(): HTMLElement {
-  const start = h('button', 'primary', '办理入职')
+  const active = save.active
+  const start = h('button', active ? 'ghost' : 'primary', '办理入职')
   start.type = 'button'
   start.addEventListener('click', () => {
     screen = { kind: 'create', draft: blankDraft() }
     render()
+    window.scrollTo(0, 0)
   })
   const random = h('button', 'ghost', '随机入职')
   random.type = 'button'
   random.addEventListener('click', () => begin(randomDraft()))
+  let resume: HTMLButtonElement | undefined
+  if (active) {
+    resume = h('button', 'primary resume',
+      h('strong', '', '继续上班'),
+      h('span', '', `${active.state.name} · 第 ${roundProgress(active.state).round} 回合`),
+    )
+    resume.type = 'button'
+    resume.addEventListener('click', () => openGame(active.state, active.draft))
+  }
   const last = save.last ? ENDINGS.find((ending) => ending.id === save.last?.endingId) : undefined
   return h(
     'section',
     'stack',
     h('div', 'seal', '在职'),
     h('h1', 'display', '工位人生'),
-    h('p', 'lede', '一季一选。周报、绩效、咖啡，以及你还想不想干下去。'),
+    h('p', 'lede', `一季一回合，最多 ${RULES.totalQuarters} 回合。升职、离职或公司停摆，都可能提前结束这一局。`),
+    resume,
     start,
     random,
     last ? h('p', 'muted', `上次：${save.last?.name ?? ''} · ${last.name}`) : null,
@@ -158,10 +223,7 @@ function titleView(): HTMLElement {
 function createView(draft: Draft): HTMLElement {
   const back = h('button', 'ghost tiny', '返回')
   back.type = 'button'
-  back.addEventListener('click', () => {
-    screen = { kind: 'title' }
-    render()
-  })
+  back.addEventListener('click', showTitle)
   const name = document.createElement('input')
   name.className = 'field'
   name.maxLength = 12
@@ -218,7 +280,7 @@ function createView(draft: Draft): HTMLElement {
     minus.type = 'button'
     plus.type = 'button'
     minus.disabled = draft.attrs[meta.key] <= 0
-    plus.disabled = draft.attrs[meta.key] >= 10 || pointsLeft(draft.attrs) <= 0
+    plus.disabled = draft.attrs[meta.key] >= RULES.maxAttr || pointsLeft(draft.attrs) <= 0
     minus.setAttribute('aria-label', `${meta.name}减少`)
     plus.setAttribute('aria-label', `${meta.name}增加`)
     minus.addEventListener('click', () => changeAttr(draft, meta.key, -1))
@@ -242,7 +304,7 @@ function createView(draft: Draft): HTMLElement {
     metric('健康', stats.health),
     metric('人脉', stats.network),
   )
-  const company = COMPANIES.find((item) => item.id === draft.companyId)!
+  const company = companyById(draft.companyId)
   const salary = Math.round(RANKS[0].salary * company.salaryMul)
   const seed = document.createElement('input')
   seed.className = 'field'
@@ -266,7 +328,7 @@ function createView(draft: Draft): HTMLElement {
     rollName,
     h('fieldset', '', h('legend', '', '公司'), companies),
     h('fieldset', '', h('legend', '', '岗位'), roles),
-    h('fieldset', '', h('legend', '', '20 点属性'), h('p', 'muted', '先减再加。也可以直接用下面四种活法。'), presets, attrs),
+    h('fieldset', '', h('legend', '', `${RULES.points} 点属性`), h('p', 'muted', '先减再加。也可以直接用下面四种活法。'), presets, attrs),
     h('div', 'points', h('span', '', '剩余点数'), h('b', '', String(pointsLeft(draft.attrs)))),
     preview,
     h('p', 'muted', `${company.name}初级月薪约 ${formatMoney(salary)}，入职补贴 ${formatMoney(company.signing)}。`),
@@ -282,28 +344,48 @@ function createView(draft: Draft): HTMLElement {
   return form
 }
 
-function gameView(current: Extract<Screen, { kind: 'game' }>): HTMLElement {
+function roundStatus(state: GameState): HTMLElement {
+  const { round, total, remaining } = roundProgress(state)
+  const ended = state.phase === 'ending'
+  const title = ended ? `止于第 ${round} / ${total} 回合` : `第 ${round} / ${total} 回合`
+  const meter = h('progress', 'round-meter')
+  meter.max = total
+  meter.value = round
+  meter.setAttribute('aria-label', '回合进度')
+  let note = `最多还可玩 ${remaining} 回合（含本回合）`
+  if (ended) note = round < total ? '提前结束' : '已到最后一回合'
+  else if (state.result?.endingId) note = '本回合触发了结局'
+  else if (remaining === 1) note = '最后一回合 · 本季结算后结束'
+  return h(
+    'section',
+    'round-status',
+    h('div', 'round-line', h('strong', '', title), h('span', '', whenLabel(state))),
+    meter,
+    h('p', 'round-note', note),
+  )
+}
+
+function gameView(current: GameScreen): HTMLElement {
   const state = current.state
-  const company = COMPANIES.find((item) => item.id === state.companyId)!
-  const role = ROLES.find((item) => item.id === state.roleId)!
-  const enterKey = `${state.phase}:${state.card.id}:${state.quarter}:${state.result?.text ?? ''}`
+  const enterKey = `${state.phase}:${state.card.id}:${state.quartersPlayed}`
   const enter = enterKey !== motion
   motion = enterKey
   const card = h('article', enter ? 'card enter' : 'card')
-  card.setAttribute('aria-live', 'polite')
-  card.append(
-    h('p', 'kicker', state.card.kicker),
-    h('h2', 'display', state.card.title),
-    h('p', '', state.card.text),
-  )
+  const heading = h('h2', 'display', state.card.title)
+  heading.id = 'turn-title'
+  heading.tabIndex = -1
+  card.append(heading)
   if (state.phase === 'result' && state.result) {
-    const outcome = h('div', 'outcome', h('p', '', state.result.text))
-    if (state.result.chips.length) outcome.append(chips(state))
-    if (state.result.gossip) outcome.append(h('p', 'gossip', `茶水间：${state.result.gossip}`))
+    const resultTitle = h('h3', 'kicker', '本回合结果')
+    resultTitle.id = 'choice-result'
+    resultTitle.tabIndex = -1
+    const outcome = h('div', 'outcome', resultTitle, h('p', '', state.result.text))
+    if (state.result.chips.length) outcome.append(chips(state.result.chips))
+    if (state.result.gossip) outcome.append(h('p', 'gossip', `茶水间 · ${state.result.gossip}`))
     const next = h(
       'button',
       'primary',
-      state.result.endingId ? '查看结局' : state.quartersPlayed === 31 && state.quarter === 4 ? '走完第八年' : '进入下一季',
+      state.result.endingId ? '查看结局' : roundProgress(state).remaining === 1 ? '结算最后一季' : '进入下一季',
     )
     next.type = 'button'
     next.addEventListener('click', advance)
@@ -321,79 +403,75 @@ function gameView(current: Extract<Screen, { kind: 'game' }>): HTMLElement {
       button.addEventListener('click', () => act(index))
       choices.append(button)
     })
-    card.append(choices, h('p', 'keys-hint muted', '键盘数字可以直接选'))
+    card.append(h('p', '', state.card.text), choices, h('p', 'keys-hint muted', '按选项前的数字键可快速选择'))
   }
   const logButton = h('button', 'ghost', current.logOpen ? '收起档案' : `档案 ${state.log.length}`)
+  let log = current.logOpen ? logList(state) : null
   logButton.type = 'button'
+  logButton.setAttribute('aria-expanded', String(current.logOpen))
   logButton.addEventListener('click', () => {
-    if (screen.kind !== 'game') return
-    screen.logOpen = !screen.logOpen
-    render()
+    current.logOpen = !current.logOpen
+    logButton.textContent = current.logOpen ? '收起档案' : `档案 ${state.log.length}`
+    logButton.setAttribute('aria-expanded', String(current.logOpen))
+    if (current.logOpen) {
+      log = logList(state)
+      logButton.parentElement?.after(log)
+    } else {
+      log?.remove()
+      log = null
+    }
   })
   const home = h('button', 'ghost', '回到标题')
   home.type = 'button'
-  home.addEventListener('click', () => {
-    screen = { kind: 'title' }
-    render()
-  })
+  home.addEventListener('click', showTitle)
   return h(
     'section',
     '',
-    identity(state, `${company.name} · ${role.name}`),
+    identity(state),
+    roundStatus(state),
     metrics(state),
-    bars(state),
-    pills(state),
-    state.phase === 'play' ? settlement(state) : null,
+    h('div', 'bars', bar('心情', state.mood, 'mood'), bar('健康', state.health, 'health')),
     card,
+    pills(state),
+    gameDetails(current),
     h('div', 'actions', logButton, home),
-    current.logOpen ? logList(state) : null,
-    h('p', 'muted', `种子 ${state.seed}`),
+    log,
+    storageUnavailable ? h('p', 'error', '浏览器无法保存本局，刷新后会丢失进度。') : null,
   )
 }
 
-function endingView(state: GameState): HTMLElement {
+function endingView({ state, draft }: GameScreen): HTMLElement {
   const ending = ENDINGS.find((item) => item.id === state.endingId)
   const again = h('button', 'primary', '同一份档案再入职')
   again.type = 'button'
-  again.addEventListener('click', () => {
-    if (!lastDraft) {
-      screen = { kind: 'title' }
-      render()
-      return
-    }
-    begin({ ...lastDraft, attrs: { ...lastDraft.attrs }, seed: String(state.seed) })
-  })
+  again.addEventListener('click', () => begin({ ...draft, seed: String(state.seed) }))
   const fresh = h('button', 'ghost', '回到标题')
   fresh.type = 'button'
-  fresh.addEventListener('click', () => {
-    screen = { kind: 'title' }
-    render()
-  })
+  fresh.addEventListener('click', showTitle)
   const copy = h('button', 'ghost', '复制结局')
   copy.type = 'button'
-  copy.addEventListener('click', () => {
-    const text = [`《工位人生》· ${ending?.name ?? ''}`, ending?.title ?? '', shareText(state)].filter(Boolean).join('\n')
-    navigator.clipboard.writeText(text).then(
-      () => {
-        copyNote = '已复制，可以贴给同事。'
-        render()
-      },
-      () => {
-        copyNote = '浏览器没有允许复制。'
-        render()
-      },
-    )
+  copy.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(shareText(state, ending))
+      copyNote = '已复制，可以贴给同事。'
+    } catch {
+      copyNote = '浏览器没有允许复制。'
+    }
+    if (screen.kind === 'game' && screen.state === state) render()
   })
+  const heading = h('h2', 'display', ending?.title ?? '档案合上了')
+  heading.id = 'turn-title'
+  heading.tabIndex = -1
   return h(
     'section',
     'ending stack',
     h('div', ending && ending.name.length > 2 ? 'seal big small' : 'seal big', ending?.name ?? '结局'),
-    h('h2', 'display', ending?.title ?? '档案合上了'),
-    h('p', '', ending?.text ?? ''),
-    state.result ? h('p', 'last', state.result.text) : null,
-    state.result?.chips.length ? chips(state) : null,
+    heading,
+    roundStatus(state),
+    h('p', '', ending?.text ?? state.result?.text),
+    state.result?.chips.length ? chips(state.result.chips) : null,
     h('p', 'summary', careerSummary(state)),
-    state.lastTick && !state.result?.chips.length ? settlement(state) : null,
+    settlement(state),
     h(
       'div',
       'stats',
@@ -405,11 +483,11 @@ function endingView(state: GameState): HTMLElement {
       metric('月薪', formatMoney(monthlySalary(state))),
     ),
     h('div', 'actions', again, copy, fresh),
-    h('p', 'note', copyNote),
+    h('p', 'note', copyNote || (storageUnavailable ? '浏览器无法保存本次结局。' : '')),
   )
 }
 
-function identity(state: GameState, line: string): HTMLElement {
+function identity(state: GameState): HTMLElement {
   const face = h('div', 'face', h('i', ''))
   face.dataset.face = faceOf(state)
   face.setAttribute('aria-hidden', 'true')
@@ -417,7 +495,7 @@ function identity(state: GameState, line: string): HTMLElement {
     'div',
     'who',
     face,
-    h('div', 'identity', h('h2', 'display', state.name), h('p', '', `${line} · ${whenLabel(state)}`)),
+    h('div', 'identity', h('h2', 'display', state.name), h('p', '', `${companyById(state.companyId).name} · ${roleById(state.roleId).name}`)),
   )
 }
 
@@ -430,17 +508,24 @@ function metrics(state: GameState): HTMLElement {
   )
 }
 
-function bars(state: GameState): HTMLElement {
-  return h(
-    'div',
-    'bars',
-    bar('心情', state.mood, 'mood'),
-    bar('健康', state.health, 'health'),
-    bar('人脉', state.network, ''),
-    bar('专业', state.skill, ''),
-    bar('上级', state.boss, ''),
-    bar('同事', state.colleague, ''),
+function gameDetails(current: GameScreen): HTMLElement {
+  const { state } = current
+  const details = h('details', 'game-details',
+    h('summary', '', '属性与季度账单'),
+    h('div', 'bars',
+      bar('专业', state.skill, ''),
+      bar('人脉', state.network, ''),
+      bar('上级好感', state.boss, ''),
+      bar('同事好感', state.colleague, ''),
+    ),
+    settlement(state),
+    h('p', 'muted', `种子 ${state.seed}`),
   )
+  details.open = current.detailsOpen
+  details.addEventListener('toggle', () => {
+    if (details.isConnected) current.detailsOpen = details.open
+  })
+  return details
 }
 
 function bar(label: string, value: number, tone: string): HTMLElement {
@@ -452,7 +537,7 @@ function bar(label: string, value: number, tone: string): HTMLElement {
 function pills(state: GameState): HTMLElement {
   const box = h('div', 'pills')
   if (state.companyId === 'startup') {
-    const runway = h('span', state.runway <= 2 ? 'pill danger' : 'pill', `跑道 ${state.runway} 季`)
+    const runway = h('span', state.runway <= 2 ? 'pill danger' : 'pill', `资金跑道 ${state.runway}`)
     box.append(runway)
   }
   if (state.equity > 0) box.append(h('span', 'pill', `期权 ${state.equity}`))
@@ -475,12 +560,14 @@ function pills(state: GameState): HTMLElement {
 function settlement(state: GameState): HTMLElement | null {
   if (!state.lastTick) return null
   const lines = tickLines(state.lastTick, state.companyId === 'startup')
-  return h('div', 'tick', h('p', 'tick-label', '上季度结算'), ...lines.map((line) => h('p', '', line)))
+  const title = state.phase === 'ending' ? '本季度结算' : '上季度结算'
+  const rows = lines.map((items) => h('div', 'tick-row', ...items.map((item) => h('span', '', item))))
+  return h('div', 'tick', h('p', 'tick-label', title), ...rows)
 }
 
-function chips(state: GameState): HTMLElement {
+function chips(changes: NonNullable<GameState['result']>['chips']): HTMLElement {
   const row = h('div', 'chips')
-  for (const chip of state.result?.chips ?? []) {
+  for (const chip of changes) {
     row.append(h('span', chip.tone === 'down' ? 'chip down' : 'chip', `${chip.label} ${chip.text}`))
   }
   return row
@@ -515,47 +602,48 @@ function metric(label: string, value: string | number): HTMLElement {
 
 function act(index: number) {
   if (screen.kind !== 'game' || screen.state.phase !== 'play') return
-  const choice = screen.state.card.choices[index]
-  if (!choice || choice.disabled) return
+  const next = choose(screen.state, index)
+  if (next === screen.state) return
+  screen.state = next
+  rememberGame(screen)
+  renderGameTransition('choice-result')
   blip(540)
-  screen.state = choose(screen.state, index)
-  render()
 }
 
 function advance() {
   if (screen.kind !== 'game' || screen.state.phase !== 'result') return
   screen.state = continueGame(screen.state)
-  if (screen.state.phase === 'ending' && screen.state.endingId) {
-    unlock(screen.state.endingId)
-    save.last = { endingId: screen.state.endingId, name: screen.state.name, when: whenLabel(screen.state) }
-    persist()
-    blip(360)
-  } else blip(480)
-  render()
-  window.scrollTo({ top: 0, behavior: 'smooth' })
+  rememberGame(screen)
+  renderGameTransition('turn-title', true)
+  blip(screen.state.phase === 'ending' ? 360 : 480)
 }
 
 function begin(draft: Draft) {
-  const problem = attrsError(draft.attrs) ?? seedProblem(draft.seed)
-  if (problem || draft.name.trim().length === 0) return
+  if (!canStart(draft)) return
+  if (save.active && !window.confirm('你还有一局进行中的游戏。开始新的一局会替换这份进度，继续吗？')) return
   const seedText = draft.seed.trim()
-  lastDraft = { ...draft, name: draft.name.trim(), attrs: { ...draft.attrs } }
   const state = createGame({
-    name: lastDraft.name,
+    name: draft.name,
     companyId: draft.companyId,
     roleId: draft.roleId,
-    attrs: lastDraft.attrs,
+    attrs: draft.attrs,
     seed: seedText ? Number(seedText) : undefined,
   })
+  const profile = { ...draft, name: state.name, attrs: { ...draft.attrs } }
+  openGame(state, profile, true)
+}
+
+function openGame(state: GameState, draft: Draft, saveNow = false) {
   copyNote = ''
-  screen = { kind: 'game', state, logOpen: false }
-  render()
-  window.scrollTo(0, 0)
+  motion = ''
+  screen = { kind: 'game', state, draft, logOpen: false, detailsOpen: false }
+  if (saveNow) rememberGame(screen)
+  renderGameTransition(state.phase === 'result' ? 'choice-result' : 'turn-title', true)
 }
 
 function changeAttr(draft: Draft, key: keyof Attrs, delta: number) {
   const next = draft.attrs[key] + delta
-  if (next < 0 || next > 10) return
+  if (next < 0 || next > RULES.maxAttr) return
   if (delta > 0 && pointsLeft(draft.attrs) <= 0) return
   draft.attrs = { ...draft.attrs, [key]: next }
   render()
@@ -570,11 +658,8 @@ function refreshStart() {
 }
 
 function canStart(draft: Draft): boolean {
-  return draft.name.trim().length > 0 && pointsLeft(draft.attrs) === 0 && !seedProblem(draft.seed) && !attrsError(draft.attrs)
-}
-
-function pointsLeft(attrs: Attrs): number {
-  return 20 - (attrs.skill + attrs.talk + attrs.eq + attrs.body + attrs.luck)
+  const length = draft.name.trim().length
+  return length > 0 && length <= 12 && !seedProblem(draft.seed) && !attrsError(draft.attrs)
 }
 
 function seedProblem(raw: string): string | undefined {
@@ -585,7 +670,7 @@ function seedProblem(raw: string): string | undefined {
 }
 
 function sameAttrs(a: Attrs, b: Attrs): boolean {
-  return a.skill === b.skill && a.talk === b.talk && a.eq === b.eq && a.body === b.body && a.luck === b.luck
+  return ATTR_META.every(({ key }) => a[key] === b[key])
 }
 
 function blankDraft(): Draft {
@@ -593,7 +678,7 @@ function blankDraft(): Draft {
     name: '',
     companyId: 'bigtech',
     roleId: 'dev',
-    attrs: { skill: 4, talk: 4, eq: 4, body: 4, luck: 4 },
+    attrs: { ...PRESETS[0].attrs },
     seed: '',
   }
 }
@@ -610,11 +695,10 @@ function randomDraft(): Draft {
 
 function rollAttrs(): Attrs {
   const attrs: Attrs = { skill: 0, talk: 0, eq: 0, body: 0, luck: 0 }
-  const keys = Object.keys(attrs) as (keyof Attrs)[]
-  let left = 20
+  let left = RULES.points
   while (left > 0) {
-    const key = keys[Math.floor(Math.random() * keys.length)]
-    if (attrs[key] < 10) {
+    const { key } = ATTR_META[Math.floor(Math.random() * ATTR_META.length)]
+    if (attrs[key] < RULES.maxAttr) {
       attrs[key] += 1
       left -= 1
     }

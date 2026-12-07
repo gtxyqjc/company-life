@@ -92,17 +92,12 @@ export interface EventDef {
   choices: ChoiceDef[]
 }
 
-export interface CardChoice {
-  label: string
-  detail?: string
+export interface CardChoice extends ChoiceDef {
   disabled?: string
-  min?: Partial<StatNeed>
-  outcomes: Outcome[]
 }
 
 export interface Card {
   id: string
-  kicker: string
   title: string
   text: string
   choices: CardChoice[]

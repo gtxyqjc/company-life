@@ -1,48 +1,50 @@
 import type { EventDef } from './types'
 
+export const CALM_EVENT: EventDef = {
+  id: 'calm',
+  title: '难得安静的一季',
+  text: '没有事故，没有空降，日历居然能看见底。这种安静在公司里不算奖励，更像天气，你得决定拿它做什么。',
+  weight: 0.65,
+  choices: [
+    {
+      label: '拿来补课',
+      detail: '专业会涨，日子过得没那么松',
+      outcomes: [
+        {
+          weight: 1,
+          text: '你把安静换成了本事。季末的你看文档更快了，也更不想说话。',
+          delta: { skill: 6, performance: 4, mood: -2 },
+          flag: { overtime: false },
+        },
+      ],
+    },
+    {
+      label: '准点生活',
+      detail: '把加班体质先放下',
+      outcomes: [
+        {
+          weight: 1,
+          text: '你开始在天还亮着的时候出地铁。绩效没人鼓掌，睡眠先鼓了掌。',
+          delta: { health: 8, mood: 8, performance: -6, boss: -2 },
+          flag: { overtime: false },
+        },
+      ],
+    },
+    {
+      label: '帮旁边的人扛一点',
+      outcomes: [
+        {
+          weight: 1,
+          text: '你没成为英雄，只是让两个人准时下班。茶水间开始有人给你留座位。',
+          delta: { network: 6, colleague: 6, performance: 2, mood: 2 },
+        },
+      ],
+    },
+  ],
+}
+
 export const EVENTS: EventDef[] = [
-  {
-    id: 'calm',
-    title: '难得安静的一季',
-    text: '没有事故，没有空降，日历居然能看见底。这种安静在公司里不算奖励，更像天气，你得决定拿它做什么。',
-    weight: 0.65,
-    choices: [
-      {
-        label: '拿来补课',
-        detail: '专业会涨，日子过得没那么松',
-        outcomes: [
-          {
-            weight: 1,
-            text: '你把安静换成了本事。季末的你看文档更快了，也更不想说话。',
-            delta: { skill: 6, performance: 4, mood: -2 },
-            flag: { overtime: false },
-          },
-        ],
-      },
-      {
-        label: '准点生活',
-        detail: '把加班体质先放下',
-        outcomes: [
-          {
-            weight: 1,
-            text: '你开始在天还亮着的时候出地铁。绩效没人鼓掌，睡眠先鼓了掌。',
-            delta: { health: 8, mood: 8, performance: -6, boss: -2 },
-            flag: { overtime: false },
-          },
-        ],
-      },
-      {
-        label: '帮旁边的人扛一点',
-        outcomes: [
-          {
-            weight: 1,
-            text: '你没成为英雄，只是让两个人准时下班。茶水间开始有人给你留座位。',
-            delta: { network: 6, colleague: 6, performance: 2, mood: 2 },
-          },
-        ],
-      },
-    ],
-  },
+  CALM_EVENT,
   {
     id: 'req-change',
     title: '需求在下班后更新了',

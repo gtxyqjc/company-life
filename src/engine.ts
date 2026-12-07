@@ -1,13 +1,16 @@
-import { RANKS, companyById, roleById } from './data'
-import { EVENTS } from './events'
+import { ATTR_META, RANKS, companyById, roleById } from './data'
+import { CALM_EVENT, EVENTS } from './events'
+import { YEAR_REVIEWS } from './reviews'
 import type {
   Attrs,
   Card,
-  CardChoice,
+  ChoiceDef,
   Chip,
   CompanyId,
   CreateOptions,
   Delta,
+  Ending,
+  EventDef,
   FavorKey,
   Flags,
   GameState,
@@ -21,6 +24,8 @@ export const RULES = {
   points: 20,
   maxAttr: 10,
   totalQuarters: 32,
+  quartersPerYear: 4,
+  repeatGap: 6,
   debt: -25000,
   expense: 9000,
   houseExpense: 15000,
@@ -90,6 +95,12 @@ export function whenLabel(state: { year: number; quarter: number }): string {
   return `第 ${state.year} 年 · ${QUARTER_NAME[state.quarter]}`
 }
 
+export function roundProgress(state: Pick<GameState, 'year' | 'quarter'>) {
+  const round = (state.year - 1) * RULES.quartersPerYear + state.quarter
+  const total = RULES.totalQuarters
+  return { round, total, remaining: total - round + 1 }
+}
+
 export function monthlySalary(state: GameState): number {
   const company = companyById(state.companyId)
   return Math.round(RANKS[state.rank].salary * company.salaryMul * state.payRaise)
@@ -115,13 +126,15 @@ export function startingStats(attrs: Attrs) {
 }
 
 export function attrsError(attrs: Attrs): string | undefined {
-  const values = [attrs.skill, attrs.talk, attrs.eq, attrs.body, attrs.luck]
-  if (values.some((value) => !Number.isInteger(value) || value < 0 || value > RULES.maxAttr)) {
-    return '每一项都要是 0 到 10 的整数'
+  if (ATTR_META.some(({ key }) => !Number.isInteger(attrs[key]) || attrs[key] < 0 || attrs[key] > RULES.maxAttr)) {
+    return `每一项都要是 0 到 ${RULES.maxAttr} 的整数`
   }
-  const sum = values.reduce((total, value) => total + value, 0)
-  if (sum !== RULES.points) return '属性点要正好用完 20 点'
+  if (pointsLeft(attrs) !== 0) return `属性点要正好用完 ${RULES.points} 点`
   return undefined
+}
+
+export function pointsLeft(attrs: Attrs): number {
+  return ATTR_META.reduce((points, { key }) => points - attrs[key], RULES.points)
 }
 
 export function createGame(options: CreateOptions): GameState {
@@ -185,8 +198,7 @@ export function requirementReason(state: GameState, min?: Partial<StatNeed>): st
   for (const key of Object.keys(min) as (keyof StatNeed)[]) {
     const need = min[key]
     if (need == null) continue
-    const have = key === 'money' ? state.money : state[key]
-    if (have < need) {
+    if (state[key] < need) {
       const label = STAT_NAME[key]
       return key === 'money' ? `需要${label} ${formatMoney(need)}` : `需要${label} ${need}`
     }
@@ -220,24 +232,22 @@ export function choose(state: GameState, index: number): GameState {
 
 export function continueGame(state: GameState): GameState {
   if (state.phase !== 'result') return state
+  const next = clone(state)
   if (state.result?.endingId) {
-    const next = clone(state)
     next.phase = 'ending'
     next.endingId = state.result.endingId
+    next.lastTick = undefined
     return next
   }
 
-  const next = clone(state)
-  const closingQuarter = next.quarter
-  next.lastTick = applyTick(next, closingQuarter === 4)
+  const yearEnd = next.quarter === RULES.quartersPerYear
+  next.lastTick = applyTick(next, yearEnd)
   next.quartersPlayed += 1
   next.quartersInRank += 1
 
   const collapsed = detectAuto(next)
   if (collapsed) return finish(next, collapsed, collapseText(collapsed))
   if (next.quartersPlayed >= RULES.totalQuarters) {
-    next.year = 8
-    next.quarter = 4
     return finish(
       next,
       'legend',
@@ -245,19 +255,15 @@ export function continueGame(state: GameState): GameState {
     )
   }
 
-  if (closingQuarter === 4) {
-    next.year += 1
-    next.quarter = 1
-  } else if (closingQuarter === 1) next.quarter = 2
-  else if (closingQuarter === 2) next.quarter = 3
-  else next.quarter = 4
+  next.year = Math.floor(next.quartersPlayed / RULES.quartersPerYear) + 1
+  next.quarter = (next.quartersPlayed % RULES.quartersPerYear + 1) as GameState['quarter']
 
-  if (closingQuarter === 4 && next.companyId === 'startup' && next.runway <= 0) {
+  if (yearEnd && next.companyId === 'startup' && next.runway <= 0) {
     next.card = bustCard(next)
-  } else if (next.quarter === 4) {
+  } else if (next.quarter === RULES.quartersPerYear) {
     next.card = yearCard(next)
   } else {
-    next.card = urgentCard(next) ?? storyCard(next)
+    next.card = storyCard(next)
   }
   next.seen[next.card.id] = next.quartersPlayed
   next.phase = 'play'
@@ -268,10 +274,7 @@ export function continueGame(state: GameState): GameState {
 export function careerSummary(state: GameState): string {
   const company = companyById(state.companyId)
   const role = roleById(state.roleId)
-  const parts = [
-    `${state.name}在${company.name}做${role.name}，时间停在${whenLabel(state)}，职级是${RANKS[state.rank].name}。`,
-    `存款 ${formatMoney(state.money)}，绩效 ${grade(state.performance)}，心情 ${state.mood}，健康 ${state.health}。`,
-  ]
+  const parts = [`${state.name}在${company.name}做${role.name}。`]
   if (state.flags.married) parts.push('有一桩把项目期挤开的婚礼。')
   if (state.flags.house) parts.push('钥匙比工牌沉。')
   if (state.flags.famous) parts.push('有句话在公司里自己走了一段。')
@@ -279,26 +282,30 @@ export function careerSummary(state: GameState): string {
   return parts.join('')
 }
 
-export function shareText(state: GameState): string {
+export function shareText(state: GameState, ending?: Ending): string {
   const company = companyById(state.companyId)
   const role = roleById(state.roleId)
+  const { round, total } = roundProgress(state)
   return [
-    `《工位人生》`,
+    ending ? `《工位人生》· ${ending.name}` : '《工位人生》',
+    ending?.title,
     `${state.name} · ${company.name} · ${role.name} · ${RANKS[state.rank].name}`,
-    whenLabel(state),
+    `${whenLabel(state)} · 第 ${round} / ${total} 回合`,
     `存款 ${formatMoney(state.money)} · 绩效 ${grade(state.performance)} · 心情 ${state.mood} · 健康 ${state.health}`,
     `种子 ${state.seed}`,
-  ].join('\n')
+  ].filter(Boolean).join('\n')
+}
+
+function promotionRequirements(state: GameState) {
+  return { performance: RULES.promoPerformance, skill: 34 + state.rank * 8, boss: RULES.promoBoss }
+}
+
+function eligibleForPromotion(state: GameState): boolean {
+  return state.rank < RANKS.length - 1 && !state.flags.pip && state.quartersInRank >= RULES.promoMinQuarters
 }
 
 export function canPromote(state: GameState): boolean {
-  if (state.rank >= RANKS.length - 1) return false
-  if (state.flags.pip) return false
-  if (state.quartersInRank < RULES.promoMinQuarters) return false
-  if (state.skill < 34 + state.rank * 8) return false
-  if (state.performance < RULES.promoPerformance) return false
-  if (state.boss < RULES.promoBoss) return false
-  return true
+  return eligibleForPromotion(state) && !requirementReason(state, promotionRequirements(state))
 }
 
 export function facesLayoff(state: GameState): boolean {
@@ -348,40 +355,27 @@ function applyTick(state: GameState, yearEnd: boolean): Tick {
     bonus = Math.round(monthly * months)
   }
   const expense = (state.flags.house ? RULES.houseExpense : RULES.expense) * 3
-  state.money += income + bonus - expense
-  const tick: Tick = {
+  const { performance, health, skill, mood, runway } = state
+  applyDelta(state, {
+    money: income + bonus - expense,
+    performance: -RULES.performanceDecay,
+    health: state.flags.overtime ? -RULES.overtimeHealth : 1,
+    skill: state.flags.overtime ? 2 : 1,
+    mood: state.flags.overtime ? -RULES.overtimeMood : 0,
+  })
+  if (state.flags.remote) state.mood = clamp(state.mood + 2)
+  if (yearEnd && state.companyId === 'startup') state.runway = Math.max(0, runway - 2)
+
+  return {
     income,
     bonus,
     expense,
-    performance: -RULES.performanceDecay,
-    health: 0,
-    skill: 0,
-    mood: 0,
-    runway: 0,
+    performance: state.performance - performance,
+    health: state.health - health,
+    skill: state.skill - skill,
+    mood: state.mood - mood,
+    runway: state.runway - runway,
   }
-  state.performance = clamp(state.performance - RULES.performanceDecay)
-  if (state.flags.overtime) {
-    state.health = clamp(state.health - RULES.overtimeHealth)
-    state.mood = clamp(state.mood - RULES.overtimeMood)
-    state.skill = clamp(state.skill + 2)
-    tick.health = -RULES.overtimeHealth
-    tick.mood = -RULES.overtimeMood
-    tick.skill = 2
-  } else {
-    state.health = clamp(state.health + 1)
-    state.skill = clamp(state.skill + 1)
-    tick.health = 1
-    tick.skill = 1
-  }
-  if (state.flags.remote) {
-    state.mood = clamp(state.mood + 2)
-    tick.mood += 2
-  }
-  if (yearEnd && state.companyId === 'startup') {
-    state.runway = Math.max(0, state.runway - 2)
-    tick.runway = -2
-  }
-  return tick
 }
 
 function applyOutcome(state: GameState, outcome: Outcome): string | undefined {
@@ -533,10 +527,30 @@ function layoffCard(state: GameState): Card {
 
 function promoCard(state: GameState): Card {
   const nextName = RANKS[state.rank + 1].name
-  const skillBar = 34 + state.rank * 8 + 12
+  const skillBar = promotionRequirements(state).skill + 12
+  const track: { label: string; min: Partial<StatNeed>; favor: Outcome['favor']; done: string } = state.rank < 2
+    ? {
+        label: '拿一件做成的事去讲',
+        min: { skill: skillBar },
+        favor: { skill: 0.06, luck: 0.2 },
+        done: '你用一个做完的项目回答了所有提问。',
+      }
+    : state.rank < 4
+      ? {
+          label: '请团队一起复盘，带上同事的反馈',
+          min: { colleague: 60 },
+          favor: { colleague: 0.06, luck: 0.2 },
+          done: '有人讲起你替团队挡过的那场会。还有人补了一张当时的排期表。',
+        }
+      : {
+          label: '拉上几个部门，提交一份共同方案',
+          min: { network: 65 },
+          favor: { network: 0.06, luck: 0.2 },
+          done: '三位原本吵架的负责人在同一份方案上签了字。',
+        }
   return present(state, {
     id: `year-promo-${state.year}`,
-    title: '晋升窗口开了',
+    title: `晋升答辩 · ${nextName}`,
     text: `绩效是 {grade}。下一个位子是${nextName}。材料要在这个月底之前变成别人愿意念出声的句子。`,
     choices: [
       {
@@ -557,14 +571,13 @@ function promoCard(state: GameState): Card {
         ],
       },
       {
-        label: '拿一件做成的事去讲',
-        detail: '比讲潜力更硬',
-        min: { skill: skillBar },
+        label: track.label,
+        min: track.min,
         outcomes: [
           {
             weight: 8,
-            favor: { skill: 0.06, luck: 0.2 },
-            text: `你没有讲潜力。你讲了一件已经发生的事。${nextName}的通知来得干脆。`,
+            favor: track.favor,
+            text: `${track.done}${nextName}的通知来得干脆。`,
             promote: true,
             delta: { boss: 3, performance: 2, mood: 2 },
           },
@@ -635,58 +648,16 @@ function warningCard(state: GameState): Card {
 }
 
 function partyCard(state: GameState): Card {
-  const lacks: string[] = []
-  if (state.quartersInRank >= RULES.promoMinQuarters && state.rank < RANKS.length - 1 && !state.flags.pip) {
-    if (state.performance < RULES.promoPerformance) lacks.push('绩效')
-    if (state.skill < 34 + state.rank * 8) lacks.push('专业')
-    if (state.boss < RULES.promoBoss) lacks.push('上级好感')
-  }
-  const hint = lacks.length > 0 && lacks.length < 3 ? `离晋升还差${lacks.join('和')}。` : ''
-  return present(state, {
-    id: `year-party-${state.year}`,
-    title: '年会的灯比工位暖',
-    text: `这一年的绩效是 {grade}。抽奖箱在旋转，{lead}在跟每个人碰杯。你手里的杯子还是满的。${hint}`,
-    choices: [
-      {
-        label: '上台讲一个真的',
-        outcomes: [
-          {
-            weight: 2,
-            favor: { luck: 0.25, network: 0.02 },
-            text: '你讲了一件今年真正做成的事，没有加形容词。散场时有人来加你，说终于听到人话。',
-            delta: { network: 6, boss: 4, mood: 4, performance: 2 },
-            flag: { famous: true },
-          },
-          {
-            weight: 2,
-            text: '话筒有回音。你的笑话只逗笑了前两排。后排已经在看手机，你也想看。',
-            delta: { mood: -4, network: 1 },
-          },
-        ],
-      },
-      {
-        label: '敬一杯，然后提前走',
-        outcomes: [
-          {
-            weight: 1,
-            text: '你敬到了该敬的人，外套在抽奖开始前就穿上了。第二天没有头痛，这是今年的隐藏奖金。',
-            delta: { boss: 3, health: 5, mood: 4, network: -1 },
-          },
-        ],
-      },
-      {
-        label: '趁着气氛谈明年的安排',
-        min: { boss: 48 },
-        outcomes: [
-          {
-            weight: 1,
-            text: '喧闹里你还是说清了自己想接的那块。对方答应了。答应在酒局里不算合同，但比沉默有用。',
-            delta: { boss: 5, performance: 4, mood: 2, network: 2 },
-          },
-        ],
-      },
-    ],
-  })
+  const review = YEAR_REVIEWS.find((event) => state.seen[event.id] == null)
+    ?? YEAR_REVIEWS[(state.year - 1) % YEAR_REVIEWS.length]
+  const requirements = promotionRequirements(state)
+  const shortfalls = eligibleForPromotion(state)
+    ? (Object.keys(requirements) as (keyof typeof requirements)[])
+      .filter((key) => state[key] < requirements[key])
+      .map((key) => STAT_NAME[key])
+    : []
+  const hint = shortfalls.length ? `离晋升还差${shortfalls.join('、')}。` : ''
+  return present(state, { ...review, text: review.text + hint })
 }
 
 function bustCard(state: GameState): Card {
@@ -738,47 +709,33 @@ function bustCard(state: GameState): Card {
   })
 }
 
-function urgentCard(state: GameState): Card | undefined {
-  const pool = available(state).filter((event) => event.urgent)
-  if (pool.length === 0) return undefined
-  return materialize(pickWeighted(pool, (event) => event.weight ?? 1, state), state)
-}
-
 function storyCard(state: GameState): Card {
-  const pool = available(state).filter((event) => !event.urgent)
-  const event = pool.length > 0 ? pickWeighted(pool, (item) => item.weight ?? 1, state) : EVENTS.find((item) => item.id === 'calm')!
-  return materialize(event, state)
+  const available = EVENTS.filter((event) => isAvailable(event, state))
+  const urgent = available.filter((event) => event.urgent)
+  const fresh = available.filter((event) => state.seen[event.id] == null)
+  const pool = urgent.length ? urgent : fresh.length ? fresh : available
+  const event = pool.length
+    ? pickWeighted(pool, (item) => item.weight ?? 1, state)
+    : CALM_EVENT
+  return present(state, event)
 }
 
-function available(state: GameState) {
-  return EVENTS.filter((event) => {
-    if (event.roles && !event.roles.includes(state.roleId)) return false
-    if (event.companies && !event.companies.includes(state.companyId)) return false
-    if (event.minQuarter != null && state.quartersPlayed < event.minQuarter) return false
-    if (event.minRank != null && state.rank < event.minRank) return false
-    if (event.when && !event.when(state)) return false
-    const seenAt = state.seen[event.id]
-    if (seenAt != null && (event.once || state.quartersPlayed - seenAt < 6)) return false
-    return true
-  })
-}
-
-function materialize(event: (typeof EVENTS)[number], state: GameState): Card {
-  return present(state, {
-    id: event.id,
-    title: event.title,
-    text: event.text,
-    choices: event.choices,
-  })
+function isAvailable(event: EventDef, state: GameState): boolean {
+  if (event.roles && !event.roles.includes(state.roleId)) return false
+  if (event.companies && !event.companies.includes(state.companyId)) return false
+  if (event.minQuarter != null && state.quartersPlayed < event.minQuarter) return false
+  if (event.minRank != null && state.rank < event.minRank) return false
+  if (event.when && !event.when(state)) return false
+  const seenAt = state.seen[event.id]
+  return seenAt == null || (!event.once && state.quartersPlayed - seenAt >= RULES.repeatGap)
 }
 
 function present(
   state: GameState,
-  card: { id: string; title: string; text: string; choices: CardChoice[] },
+  card: { id: string; title: string; text: string; choices: ChoiceDef[] },
 ): Card {
   return {
     id: card.id,
-    kicker: whenLabel(state),
     title: fill(card.title, state),
     text: fill(card.text, state),
     choices: card.choices.map((choice) => ({
@@ -794,14 +751,16 @@ function present(
 function fill(text: string, state: GameState): string {
   const company = companyById(state.companyId)
   const role = roleById(state.roleId)
-  return text
-    .replaceAll('{name}', state.name)
-    .replaceAll('{company}', company.name)
-    .replaceAll('{role}', role.name)
-    .replaceAll('{rank}', RANKS[state.rank].name)
-    .replaceAll('{lead}', company.lead)
-    .replaceAll('{next}', RANKS[state.rank + 1]?.name ?? RANKS[state.rank].name)
-    .replaceAll('{grade}', grade(state.performance))
+  const values = {
+    name: state.name,
+    company: company.name,
+    role: role.name,
+    rank: RANKS[state.rank].name,
+    lead: company.lead,
+    next: RANKS[state.rank + 1]?.name ?? RANKS[state.rank].name,
+    grade: grade(state.performance),
+  }
+  return text.replace(/\{(name|company|role|rank|lead|next|grade)\}/g, (_, key: keyof typeof values) => values[key])
 }
 
 function diffChips(before: GameState, after: GameState): Chip[] {
@@ -869,7 +828,7 @@ function pickWeighted<T>(items: T[], weight: (item: T) => number, state: GameSta
   let cursor = roll(state) * total
   for (let index = 0; index < items.length; index += 1) {
     cursor -= weights[index]
-    if (cursor <= 0) return items[index]
+    if (cursor < 0) return items[index]
   }
   return items[items.length - 1]
 }
@@ -903,7 +862,7 @@ function emptyFlags(): Flags {
 }
 
 function emptyCard(): Card {
-  return { id: '', kicker: '', title: '', text: '', choices: [] }
+  return { id: '', title: '', text: '', choices: [] }
 }
 
 function clamp(value: number, min = 0, max = 100): number {
@@ -918,7 +877,7 @@ function clone<T>(value: T): T {
   return structuredClone(value)
 }
 
-export function tickLines(tick: Tick, startup: boolean): string[] {
+export function tickLines(tick: Tick, startup: boolean): string[][] {
   const lines = [
     `工资 ${signedMoney(tick.income)}`,
     tick.bonus ? `奖金 ${signedMoney(tick.bonus)}` : '',
@@ -931,7 +890,7 @@ export function tickLines(tick: Tick, startup: boolean): string[] {
     drift('心情', tick.mood),
     startup && tick.runway ? drift('跑道', tick.runway) : '',
   ].filter(Boolean)
-  return [lines.join(' · '), drifts.join(' · ')].filter(Boolean)
+  return [lines, drifts].filter((row) => row.length)
 }
 
 function drift(label: string, value: number): string {
