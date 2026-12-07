@@ -1057,7 +1057,7 @@ export const EVENTS: EventDef[] = [
             favor: { luck: 0.35 },
             text: '晚饭比预想的好。你们抱怨了各自的周报，抱怨完居然还想再约。',
             delta: { mood: 10, health: 2, performance: -2 },
-            flag: { married: true },
+            flag: { partner: true },
             gossip: '有人周四晚上居然没在工位。',
           },
           {
@@ -1087,7 +1087,7 @@ export const EVENTS: EventDef[] = [
     once: true,
     urgent: true,
     minQuarter: 6,
-    when: (s) => s.flags.married,
+    when: (s) => s.flags.partner && !s.flags.married,
     choices: [
       {
         label: '请假，把交接写清楚',
@@ -1097,6 +1097,7 @@ export const EVENTS: EventDef[] = [
             weight: 1,
             text: '你请假的那些天，线上很安静。安静是你写的那份交接带来的。你在婚礼上居然没有看群。',
             delta: { mood: 12, health: 4, performance: 2, colleague: 3, boss: 1 },
+            flag: { married: true },
           },
         ],
       },
@@ -1107,6 +1108,7 @@ export const EVENTS: EventDef[] = [
             weight: 1,
             text: '你在敬酒的间隙回了三条消息。没人怪你，除了你自己。项目没事，照片里你的眼睛在看别处。',
             delta: { performance: 4, mood: -8, health: -4, boss: 3 },
+            flag: { married: true },
           },
         ],
       },
@@ -1118,6 +1120,7 @@ export const EVENTS: EventDef[] = [
             weight: 1,
             text: '你把日期谈开了。{lead}说了句「家庭重要」，并且看起来是真的这么想。你记住了这句。',
             delta: { boss: 2, mood: 8, network: 2, performance: -1 },
+            flag: { married: true },
           },
         ],
       },
@@ -1614,6 +1617,7 @@ export const EVENTS: EventDef[] = [
     text: '有人在藏纸箱，有人在补文化墙。你被要求「看起来像一个正在赢的团队」。赢这个字，今天要靠表情演出。',
     companies: ['startup'],
     minQuarter: 2,
+    weight: 1.6,
     choices: [
       {
         label: '把真实数据和风险讲圆',
@@ -1666,7 +1670,9 @@ export const EVENTS: EventDef[] = [
     title: '账上的钱开始被按周讨论',
     text: '以前谈的是增长，这周开始谈的是工资日。有人已经在悄悄面试。办公室的灯还开着，只是每个人心里有一张自己的时间表。',
     companies: ['startup'],
+    urgent: (s) => s.runway <= 2,
     minQuarter: 4,
+    when: (s) => s.runway <= 4,
     choices: [
       {
         label: '留下，跟公司换更多期权',
@@ -2254,6 +2260,17 @@ export const EVENTS: EventDef[] = [
           },
         ],
       },
+      {
+        label: '发出辞职信，开始交接',
+        outcomes: [
+          {
+            weight: 1,
+            text: '发出去之后，最先变安静的是你的手机。你把明天原本属于周会的一小时留给了自己。',
+            delta: { mood: 8, health: 3 },
+            ending: 'mood',
+          },
+        ],
+      },
     ],
   },
   {
@@ -2431,7 +2448,7 @@ export const EVENTS: EventDef[] = [
     urgent: true,
     companies: ['startup'],
     minQuarter: 10,
-    when: (s) => s.equity >= 16 && s.runway >= 3,
+    when: (s) => s.equity >= 16 && s.runway >= 5 && s.performance >= 64,
     choices: [
       {
         label: '兑现，离开',
@@ -2661,6 +2678,194 @@ export const EVENTS: EventDef[] = [
             weight: 1,
             text: '你放弃了报销。晚上回到了你手里。手里的东西不一定被看见，但它们让你第二天还能说话。',
             delta: { mood: 5, health: 4, performance: -1 },
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'dev-debt',
+    title: '值班手册只剩一个人能看懂',
+    text: '半夜的告警已经连续第三次叫醒同一个人。准备新功能的排期和补旧系统的时间，写在了同一格里。',
+    roles: ['dev'],
+    minQuarter: 8,
+    once: true,
+    choices: [
+      {
+        label: '抽一周补监控和回滚脚本',
+        min: { skill: 55 },
+        outcomes: [
+          {
+            weight: 1,
+            text: '新功能晚了一周。下一次告警响的时候，第一条消息来自值班同事，他说已经回滚了。',
+            delta: { skill: 7, health: 4, performance: -3, colleague: 5 },
+            flag: { overtime: false },
+          },
+        ],
+      },
+      {
+        label: '先交现有承诺，带同事轮一次值班',
+        outcomes: [
+          {
+            weight: 1,
+            text: '版本按期出去了。你跟同事一起守了两晚，下一次值班表总算多了个名字。',
+            delta: { performance: 7, boss: 3, health: -5, colleague: 3 },
+            flag: { mentor: true },
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'pm-outcome',
+    title: '上线半年，只有周报说它成功',
+    text: '当初拍板的客户不再用这个功能。评审要求你带一份下季度计划，顺便说明上一季的钱花在了哪。',
+    roles: ['pm'],
+    minQuarter: 8,
+    once: true,
+    choices: [
+      {
+        label: '带真实使用数据，提议停掉功能',
+        min: { skill: 52 },
+        outcomes: [
+          {
+            weight: 1,
+            text: '有两个人反对。你把问题说成了可验证的假设，最后只留下了一条有用户反馈的路线。',
+            delta: { performance: 6, skill: 4, boss: 2, mood: -3 },
+          },
+        ],
+      },
+      {
+        label: '找一线同事复盘，把功能缩到一个场景',
+        outcomes: [
+          {
+            weight: 1,
+            text: '反馈晚来两天，排期也跟着晚了。你拿到了一个有人愿意试用的具体场景。',
+            delta: { network: 6, colleague: 5, performance: 2, mood: 2 },
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'design-system',
+    title: '按钮有七种蓝，交付只剩一周',
+    text: '新业务要一套完整的界面，组件库和线上却各有一套写法。有人建议先复制一个旧页面。',
+    roles: ['design'],
+    minQuarter: 8,
+    once: true,
+    choices: [
+      {
+        label: '定一套组件规则，拉开发一起迁移',
+        min: { colleague: 50 },
+        outcomes: [
+          {
+            weight: 1,
+            text: '做得慢了些。第二个页面开始，开发不再发截图问你用哪一种蓝。',
+            delta: { skill: 6, colleague: 6, performance: 2, health: -3 },
+          },
+        ],
+      },
+      {
+        label: '先收敛当前页面，记下必须返工的地方',
+        outcomes: [
+          {
+            weight: 1,
+            text: '交付赶上了。你把三个真实问题留在下次迭代里，剩下的放过了自己。',
+            delta: { performance: 5, mood: 3, boss: 2 },
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'ops-retention',
+    title: '排行榜很好看，用户却没回来',
+    text: '活动新增创了纪录。七天后，复访曲线只剩一条贴着底线的线。下次要怎么花预算，等你填在表里。',
+    roles: ['ops'],
+    minQuarter: 8,
+    once: true,
+    choices: [
+      {
+        label: '按来源拆复访，把预算给留得住的渠道',
+        min: { skill: 54 },
+        outcomes: [
+          {
+            weight: 1,
+            text: '总新增的数字小了一圈。连续两周，回来的人真的变多了。',
+            delta: { skill: 5, performance: 7, network: 2, mood: -2 },
+          },
+        ],
+      },
+      {
+        label: '缩小活动，找老用户做一轮访谈',
+        outcomes: [
+          {
+            weight: 1,
+            text: '日报上的图没那么热闹了。几位老用户说出的原因，终于比猜测具体。',
+            delta: { network: 6, colleague: 4, mood: 5, performance: -2 },
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'sales-renewal',
+    title: '大客户愿意续约，但要你口头答应',
+    text: '对方要一项尚未排期的功能。签约日就快到了，交付同事只问了一句，能不能先看到书面范围。',
+    roles: ['sales'],
+    minQuarter: 8,
+    once: true,
+    choices: [
+      {
+        label: '谈分期续约，把能交付的部分写进合同',
+        min: { network: 47 },
+        outcomes: [
+          {
+            weight: 1,
+            text: '金额少了一截，首期却按时进账。交付第一次把你拉进了内部感谢群。',
+            delta: { money: 6000, performance: 5, colleague: 5 },
+          },
+        ],
+      },
+      {
+        label: '拒绝口头承诺，另找可以落地的客户',
+        outcomes: [
+          {
+            weight: 1,
+            text: '大单没续上。隔了两周，另一位客户夸你把边界说明白了。',
+            delta: { performance: -3, network: 7, boss: -2, mood: 3 },
+          },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'qa-release',
+    title: '离发布只剩一小时，回归少了一组',
+    text: '旧用户的迁移脚本刚变过。测试报告一片绿，有一栏却还空着。有人说先上线，出事再回滚。',
+    roles: ['qa'],
+    minQuarter: 8,
+    once: true,
+    choices: [
+      {
+        label: '用迁移数据复测，要求保留发布窗口',
+        min: { skill: 53 },
+        outcomes: [
+          {
+            weight: 1,
+            text: '一批旧数据在第二轮才报错。版本延后了，工单没有跟着增长。',
+            delta: { skill: 6, performance: 6, boss: 2, health: -3 },
+          },
+        ],
+      },
+      {
+        label: '缩小灰度范围，约定指标一红就回滚',
+        outcomes: [
+          {
+            weight: 1,
+            text: '首批只有几个账号。指标没红，留下的监控下周还在用。',
+            delta: { colleague: 5, performance: 3, health: 3, mood: 2 },
           },
         ],
       },

@@ -5,12 +5,13 @@ export const COMPANIES: Company[] = [
     id: 'bigtech',
     name: '星河科技',
     short: '大厂',
-    lead: '+1',
+    lead: '直属主管',
     blurb: '咖啡免费，发量另算。绩效写在墙上，也写在你明年还在不在的那张座位表上。',
     salaryMul: 1.4,
     bonusMul: 1.35,
     signing: 20000,
     runway: 99,
+    layoffFloor: 44,
   },
   {
     id: 'startup',
@@ -22,6 +23,7 @@ export const COMPANIES: Company[] = [
     bonusMul: 0.55,
     signing: 8000,
     runway: 8,
+    layoffFloor: 40,
   },
   {
     id: 'foreign',
@@ -33,6 +35,7 @@ export const COMPANIES: Company[] = [
     bonusMul: 1,
     signing: 15000,
     runway: 99,
+    layoffFloor: 34,
   },
   {
     id: 'soe',
@@ -44,6 +47,7 @@ export const COMPANIES: Company[] = [
     bonusMul: 1.15,
     signing: 10000,
     runway: 99,
+    layoffFloor: 28,
   },
   {
     id: 'outsource',
@@ -55,6 +59,7 @@ export const COMPANIES: Company[] = [
     bonusMul: 0.35,
     signing: 5000,
     runway: 99,
+    layoffFloor: 42,
   },
 ]
 
@@ -78,18 +83,18 @@ export const RANKS: Rank[] = [
 ]
 
 export const ATTR_META: { key: keyof Attrs; name: string; blurb: string }[] = [
-  { key: 'skill', name: '专业', blurb: '干活、救火、晋升材料的底子' },
-  { key: 'talk', name: '沟通', blurb: '把人拉到同一张桌上' },
-  { key: 'eq', name: '情商', blurb: '读空气，也读领导的停顿' },
-  { key: 'body', name: '体力', blurb: '加班、团建和通勤的耐久' },
-  { key: 'luck', name: '运气', blurb: '抽奖、故障，和突然出现的贵人' },
+  { key: 'skill', name: '专业', blurb: '提高入职专业与绩效，能解锁需要专业的选项。' },
+  { key: 'talk', name: '沟通', blurb: '提高入职人脉与同事好感，适合多走协作路线。' },
+  { key: 'eq', name: '情商', blurb: '提高入职好感、人脉、心情和少量绩效。' },
+  { key: 'body', name: '体力', blurb: '提高入职健康与心情，并在 6 点和 9 点时降低加班损耗。' },
+  { key: 'luck', name: '运气', blurb: '影响抽奖、融资等部分选项的随机结果。' },
 ]
 
 export const PRESETS: { id: string; name: string; attrs: Attrs }[] = [
-  { id: 'steady', name: '稳', attrs: { skill: 4, talk: 4, eq: 4, body: 4, luck: 4 } },
-  { id: 'grind', name: '卷', attrs: { skill: 8, talk: 2, eq: 3, body: 5, luck: 2 } },
-  { id: 'social', name: '聊', attrs: { skill: 2, talk: 7, eq: 6, body: 2, luck: 3 } },
-  { id: 'gamble', name: '赌', attrs: { skill: 4, talk: 3, eq: 2, body: 3, luck: 8 } },
+  { id: 'steady', name: '均衡', attrs: { skill: 4, talk: 4, eq: 4, body: 4, luck: 4 } },
+  { id: 'grind', name: '冲绩效', attrs: { skill: 8, talk: 2, eq: 2, body: 6, luck: 2 } },
+  { id: 'social', name: '走协作', attrs: { skill: 2, talk: 7, eq: 6, body: 2, luck: 3 } },
+  { id: 'gamble', name: '拼运气', attrs: { skill: 4, talk: 3, eq: 2, body: 3, luck: 8 } },
 ]
 
 export const NAMES = [

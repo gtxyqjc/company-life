@@ -30,6 +30,7 @@ export interface Flags {
   overtime: boolean
   pip: boolean
   hunted: boolean
+  partner: boolean
   married: boolean
   house: boolean
   famous: boolean
@@ -83,7 +84,7 @@ export interface EventDef {
   text: string
   weight?: number
   once?: boolean
-  urgent?: boolean
+  urgent?: boolean | ((state: GameState) => boolean)
   minQuarter?: number
   minRank?: number
   roles?: RoleId[]
@@ -118,6 +119,7 @@ export interface Tick {
   skill: number
   mood: number
   runway: number
+  clearedReview?: boolean
 }
 
 export interface Result {
@@ -155,6 +157,8 @@ export interface GameState {
   boss: number
   colleague: number
   luck: number
+  stamina: number
+  reviewStreak: number
   runway: number
   equity: number
   blame: number
@@ -180,6 +184,7 @@ export interface Company {
   bonusMul: number
   signing: number
   runway: number
+  layoffFloor: number
 }
 
 export interface Role {

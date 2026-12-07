@@ -181,7 +181,8 @@ legend {
 
 .pick strong, .choice-label { display: block; }
 
-.pick span, .choice small, .need { color: var(--muted); font-size: 13px; }
+.pick span, .choice small, .selection-note { color: var(--muted); font-size: 13px; }
+.selection-note { margin: 5px 0 0; }
 
 .pick[aria-pressed="true"], .preset[aria-pressed="true"] {
   border-color: var(--ink);
@@ -210,14 +211,30 @@ legend {
   border-radius: 10px;
 }
 
-.points {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  margin-top: 12px;
+.name-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
 }
 
-.points b { font-size: 28px; font-variant-numeric: tabular-nums; }
+.name-row label { margin-top: 0; }
+.name-row button { min-height: 48px; }
+
+.create-submit {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 0 max(8px, env(safe-area-inset-bottom));
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+}
+
+.create-submit .selection-note { margin: 0; font-variant-numeric: tabular-nums; }
 
 .field {
   width: 100%;
@@ -233,7 +250,6 @@ legend {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
-  margin-top: 12px;
 }
 
 .preview div, .stat {
@@ -421,6 +437,20 @@ label.block { display: grid; gap: 6px; margin-top: 14px; font-size: 14px; }
 
 .choice-label { font-weight: 600; }
 .choice small { display: block; margin-top: 3px; }
+.choice small.choice-risk { color: var(--red); font-weight: 700; }
+.choice:disabled { opacity: 1; background: var(--paper); color: var(--muted); }
+.choice small.need { color: var(--red); }
+
+.risk-notice {
+  margin: 10px 0 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--down);
+  color: var(--red);
+  font-size: 13px;
+}
+
+.risk-notice.cleared { background: var(--up); color: var(--green); }
 
 .key {
   display: inline-grid;
@@ -446,6 +476,8 @@ label.block { display: grid; gap: 6px; margin-top: 14px; font-size: 14px; }
 .game-details > summary { cursor: pointer; font-size: 14px; }
 .game-details > .bars { margin-top: 8px; }
 .game-details > p { margin: 8px 0 0; font-size: 13px; }
+.promotion-detail { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); font-size: 13px; }
+.promotion-detail p { margin: 3px 0 0; color: var(--muted); }
 
 .actions { display: flex; gap: 8px; margin-top: 14px; flex-wrap: wrap; }
 

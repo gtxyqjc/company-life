@@ -4,10 +4,13 @@ import { EVENTS } from '../src/events'
 import {
   RULES,
   choose,
+  choicePreview,
   continueGame,
   createGame,
   monthlySalary,
+  requirementReason,
   roundProgress,
+  upgradeGame,
   weightOf,
 } from '../src/engine'
 import type { Attrs, CardChoice, CompanyId, GameState, RoleId } from '../src/types'
@@ -136,6 +139,14 @@ describe('选择与结局', () => {
 })
 
 describe('事件排期', () => {
+  it('各岗位在入职后的第一个普通回合都有专属事件', () => {
+    for (const role of ROLES) {
+      const state = createGame({ name: '测', companyId: 'foreign', roleId: role.id, attrs: steady, seed: 42 })
+      const next = continueGame(choose(state, 0))
+      expect(EVENTS.find(({ id }) => id === next.card.id)?.roles).toEqual([role.id])
+    }
+  })
+
   it('还有合适的新事件时不重抽普通事件', () => {
     let state = base('foreign', 42)
     const seen = new Set<string>()
@@ -170,6 +181,77 @@ describe('事件排期', () => {
       if (state.quarter === 4) reviews.add(state.card.id)
     }
     expect(reviews.size).toBe(5)
+  })
+})
+
+describe('选择提示和长期状态', () => {
+  it('显示实际数值、全部缺失条件和可能的提前结局', () => {
+    const state = base()
+    const choice = {
+      label: '选择',
+      outcomes: [
+        { weight: 0, text: '不会发生', delta: { mood: -80 } },
+        { weight: 1, text: '离开', ending: 'hop', delta: { mood: 5 } },
+        { weight: 1, text: '留下', delta: { mood: 5, money: -100 } },
+      ],
+    }
+    expect(choicePreview(state, choice)).toEqual({
+      text: '结果有变化 · 心情 +5 · 存款可能下降',
+      ends: '可能结束本局',
+    })
+    expect(choicePreview(state, { ...choice, outcomes: choice.outcomes.slice(1, 2) }).ends).toBe('会结束本局')
+    expect(requirementReason(state, { boss: 90, money: 30000 })).toBe('需要 上级好感 90（当前 50）、存款 ¥30,000（当前 ¥20,000）')
+    expect(state.rng).toBe(7)
+    expect(state.mood).toBe(68)
+  })
+
+  it('体力档位减少后续各季的加班健康消耗', () => {
+    const costs = [4, 6, 9].map((body) => {
+      const state = createGame({
+        name: '测',
+        companyId: 'bigtech',
+        roleId: 'dev',
+        attrs: { skill: 4, talk: 10 - body, eq: 2, luck: 4, body },
+      })
+      state.flags.overtime = true
+      return calmStep(state).lastTick?.health
+    })
+    expect(costs).toEqual([-4, -3, -2])
+  })
+
+  it('观察期要连续达标，未达标会重置进度', () => {
+    let state = base()
+    state.flags.pip = true
+    state.performance = RULES.reviewScore + 1
+    state = calmStep(state)
+    expect(state.reviewStreak).toBe(1)
+    state = calmStep(state)
+    expect(state.reviewStreak).toBe(0)
+    state.performance = RULES.reviewScore + 2
+    state = calmStep(calmStep(state))
+    expect(state.flags.pip).toBe(false)
+    expect(state.lastTick?.clearedReview).toBe(true)
+  })
+
+  it('创业公司要有资金跑道和绩效才能遇到收购', () => {
+    const state = base('startup')
+    const eligible = EVENTS.find(({ id }) => id === 'ipo')!.when!
+    Object.assign(state, { runway: 4, performance: 70 })
+    expect(eligible(state)).toBe(false)
+    Object.assign(state, { runway: 5, performance: 63 })
+    expect(eligible(state)).toBe(false)
+    state.performance = 64
+    expect(eligible(state)).toBe(true)
+  })
+
+  it('旧存档的关系阶段按已完成的婚礼迁移', () => {
+    const state = base()
+    state.flags.married = true
+    expect(upgradeGame(state, steady).flags).toMatchObject({ partner: true, married: false })
+    const wedding = EVENTS.find(({ id }) => id === 'wedding')!
+    state.log.unshift({ when: '第 2 年 · 夏', title: wedding.title, text: '婚礼' })
+    expect(upgradeGame(state, steady).flags).toMatchObject({ partner: true, married: true })
+    expect(upgradeGame(state, steady).stamina).toBe(steady.body)
   })
 })
 

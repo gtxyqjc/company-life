@@ -5,17 +5,23 @@ import {
   attrsError,
   careerSummary,
   choose,
+  choicePreview,
   continueGame,
   createGame,
   faceOf,
   formatMoney,
   grade,
+  layoffThreshold,
+  monthlyExpense,
   monthlySalary,
+  overtimeHealthCost,
   pointsLeft,
+  promotionRequirements,
   roundProgress,
   shareText,
   startingStats,
   tickLines,
+  upgradeGame,
   whenLabel,
 } from './engine'
 import type { Attrs, CompanyId, GameState, RoleId } from './types'
@@ -26,7 +32,7 @@ const MUTE_KEY = 'gongwei-mute'
 interface Save {
   unlocked: string[]
   last?: { endingId: string; name: string; when: string }
-  active?: { version: 1; state: GameState; draft: Draft }
+  active?: { version: 1 | 2; state: GameState; draft: Draft }
 }
 
 interface Draft {
@@ -90,13 +96,14 @@ function loadSave(): Save {
     const parsed = JSON.parse(raw) as Partial<Save> | null
     if (!parsed || !Array.isArray(parsed.unlocked)) return { unlocked: [] }
     const active = parsed.active
+    const valid = (active?.version === 1 || active?.version === 2) && active.draft && active.state?.card?.choices?.length
+      && (active.state.phase === 'play' || (active.state.phase === 'result' && active.state.result))
     return {
       unlocked: ENDINGS.filter(({ id }) => parsed.unlocked?.includes(id)).map(({ id }) => id),
       last: parsed.last,
-      active: active?.version === 1 && active.draft && active.state?.card?.choices?.length
-        && (active.state.phase === 'play' || (active.state.phase === 'result' && active.state.result))
-        ? active
-        : undefined,
+      active: valid && active.version === 1
+        ? { ...active, version: 2, state: upgradeGame(active.state, active.draft.attrs) }
+        : valid ? active : undefined,
     }
   } catch {
     return { unlocked: [] }
@@ -119,7 +126,7 @@ function rememberGame(current: GameScreen) {
     save.last = { endingId: state.endingId, name: state.name, when: whenLabel(state) }
     delete save.active
   } else {
-    save.active = { version: 1, state, draft }
+    save.active = { version: 2, state, draft }
   }
   persist()
 }
@@ -210,7 +217,7 @@ function titleView(): HTMLElement {
     'stack',
     h('div', 'seal', '在职'),
     h('h1', 'display', '工位人生'),
-    h('p', 'lede', `一季一回合，最多 ${RULES.totalQuarters} 回合。升职、离职或公司停摆，都可能提前结束这一局。`),
+    h('p', 'lede', `一季一回合，最多 ${RULES.totalQuarters} 回合。你可以拼晋升、攒够钱离开，也可以给下班后的生活腾个位置。`),
     resume,
     start,
     random,
@@ -226,6 +233,7 @@ function createView(draft: Draft): HTMLElement {
   back.addEventListener('click', showTitle)
   const name = document.createElement('input')
   name.className = 'field'
+  name.id = 'profile-name'
   name.maxLength = 12
   name.placeholder = '怎么称呼你'
   name.autocomplete = 'off'
@@ -238,38 +246,46 @@ function createView(draft: Draft): HTMLElement {
   rollName.type = 'button'
   rollName.addEventListener('click', () => {
     draft.name = NAMES[Math.floor(Math.random() * NAMES.length)]
-    render()
+    name.value = draft.name
+    refreshStart()
   })
   const companies = h('div', 'companies')
   for (const company of COMPANIES) {
-    const button = h('button', 'pick', h('strong', '', company.name), h('span', '', `${company.short} · ${company.blurb}`))
+    const salary = Math.round(RANKS[0].salary * company.salaryMul)
+    const button = h('button', 'pick',
+      h('strong', '', `${company.name} · ${company.short}`),
+      h('span', '', `月薪 ${formatMoney(salary)} · 入职补贴 ${formatMoney(company.signing)}`),
+    )
+    button.id = `company-${company.id}`
     button.type = 'button'
     button.setAttribute('aria-pressed', company.id === draft.companyId ? 'true' : 'false')
     button.addEventListener('click', () => {
       draft.companyId = company.id
-      render()
+      renderCreate(button.id)
     })
     companies.append(button)
   }
   const roles = h('div', 'roles')
   for (const role of ROLES) {
     const button = h('button', 'pick', h('strong', '', role.name), h('span', '', role.blurb))
+    button.id = `role-${role.id}`
     button.type = 'button'
     button.setAttribute('aria-pressed', role.id === draft.roleId ? 'true' : 'false')
     button.addEventListener('click', () => {
       draft.roleId = role.id
-      render()
+      renderCreate(button.id)
     })
     roles.append(button)
   }
   const presets = h('div', 'presets')
   for (const preset of PRESETS) {
     const button = h('button', 'preset', preset.name)
+    button.id = `preset-${preset.id}`
     button.type = 'button'
     button.setAttribute('aria-pressed', sameAttrs(preset.attrs, draft.attrs) ? 'true' : 'false')
     button.addEventListener('click', () => {
       draft.attrs = { ...preset.attrs }
-      render()
+      renderCreate(button.id)
     })
     presets.append(button)
   }
@@ -277,6 +293,8 @@ function createView(draft: Draft): HTMLElement {
   for (const meta of ATTR_META) {
     const minus = h('button', 'step', '−')
     const plus = h('button', 'step', '+')
+    minus.id = `attr-${meta.key}-minus`
+    plus.id = `attr-${meta.key}-plus`
     minus.type = 'button'
     plus.type = 'button'
     minus.disabled = draft.attrs[meta.key] <= 0
@@ -303,9 +321,15 @@ function createView(draft: Draft): HTMLElement {
     metric('心情', stats.mood),
     metric('健康', stats.health),
     metric('人脉', stats.network),
+    metric('绩效', stats.performance),
+    metric('上级好感', stats.boss),
+    metric('同事好感', stats.colleague),
+    metric('运气', stats.luck),
   )
   const company = companyById(draft.companyId)
-  const salary = Math.round(RANKS[0].salary * company.salaryMul)
+  const companyRule = company.id === 'startup'
+    ? '有期权，融资和资金跑道会影响公司能否撑下去。'
+    : `第二年起，年末绩效低于 ${company.layoffFloor} 会触发裁员谈话。`
   const seed = document.createElement('input')
   seed.className = 'field'
   seed.inputMode = 'numeric'
@@ -320,21 +344,21 @@ function createView(draft: Draft): HTMLElement {
   start.id = 'start'
   start.type = 'submit'
   start.disabled = !canStart(draft)
+  const seedOptions = h('details', 'game-details', h('summary', '', '复现一局'), h('label', 'block', '种子', seed), h('p', 'error', problem ?? ''))
+  seedOptions.id = 'seed-options'
+  seedOptions.open = Boolean(draft.seed)
   const form = h(
     'form',
-    'stack',
+    'stack create-form',
     back,
-    h('label', 'block', '名字', name),
-    rollName,
-    h('fieldset', '', h('legend', '', '公司'), companies),
+    h('div', 'name-row', h('label', 'block', '名字', name), rollName),
+    h('fieldset', '', h('legend', '', '公司'), companies, h('p', 'selection-note', company.blurb),
+      h('p', 'selection-note', companyRule)),
     h('fieldset', '', h('legend', '', '岗位'), roles),
-    h('fieldset', '', h('legend', '', `${RULES.points} 点属性`), h('p', 'muted', '先减再加。也可以直接用下面四种活法。'), presets, attrs),
-    h('div', 'points', h('span', '', '剩余点数'), h('b', '', String(pointsLeft(draft.attrs)))),
-    preview,
-    h('p', 'muted', `${company.name}初级月薪约 ${formatMoney(salary)}，入职补贴 ${formatMoney(company.signing)}。`),
-    h('label', 'block', '种子（同一份选择可以复现）', seed),
-    h('p', 'error', problem ?? ''),
-    start,
+    h('fieldset', '', h('legend', '', `${RULES.points} 点属性`), presets, attrs),
+    h('fieldset', '', h('legend', '', '入职属性预览'), preview),
+    seedOptions,
+    h('div', 'create-submit', h('p', 'selection-note', profileStatus(draft)), start),
   )
   form.addEventListener('submit', (event) => {
     event.preventDefault()
@@ -342,6 +366,16 @@ function createView(draft: Draft): HTMLElement {
     begin(draft)
   })
   return form
+}
+
+function renderCreate(control: string, fallback?: string) {
+  const seedOpen = document.querySelector<HTMLDetailsElement>('#seed-options')?.open
+  render()
+  const seedOptions = document.querySelector<HTMLDetailsElement>('#seed-options')
+  if (seedOptions && seedOpen) seedOptions.open = true
+  const button = document.querySelector<HTMLButtonElement>(`#${control}`)
+  if (button?.disabled && fallback) document.getElementById(fallback)?.focus({ preventScroll: true })
+  else button?.focus({ preventScroll: true })
 }
 
 function roundStatus(state: GameState): HTMLElement {
@@ -398,8 +432,14 @@ function gameView(current: GameScreen): HTMLElement {
       button.type = 'button'
       button.disabled = Boolean(choice.disabled)
       button.append(h('span', 'choice-label', h('span', 'key', String(index + 1)), choice.label))
-      if (choice.detail) button.append(h('small', '', choice.detail))
-      if (choice.disabled) button.append(h('small', 'need', choice.disabled))
+      if (choice.disabled) {
+        button.append(h('small', 'need', choice.disabled))
+      } else {
+        const preview = choicePreview(state, choice)
+        const impact = preview.text || choice.detail
+        if (impact) button.append(h('small', 'choice-impact', impact))
+        if (preview.ends) button.append(h('small', 'choice-risk', preview.ends))
+      }
       button.addEventListener('click', () => act(index))
       choices.append(button)
     })
@@ -431,6 +471,7 @@ function gameView(current: GameScreen): HTMLElement {
     roundStatus(state),
     metrics(state),
     h('div', 'bars', bar('心情', state.mood, 'mood'), bar('健康', state.health, 'health')),
+    riskNotice(state),
     card,
     pills(state),
     gameDetails(current),
@@ -518,6 +559,8 @@ function gameDetails(current: GameScreen): HTMLElement {
       bar('上级好感', state.boss, ''),
       bar('同事好感', state.colleague, ''),
     ),
+    h('p', 'muted', `每月固定开销 ${formatMoney(monthlyExpense(state))}。健康或心情归零，或存款降至 ${formatMoney(RULES.debt)}，本局会提前结束。`),
+    promotionDetail(state),
     settlement(state),
     h('p', 'muted', `种子 ${state.seed}`),
   )
@@ -526,6 +569,40 @@ function gameDetails(current: GameScreen): HTMLElement {
     if (details.isConnected) current.detailsOpen = details.open
   })
   return details
+}
+
+function promotionDetail(state: GameState): HTMLElement | null {
+  const nextRank = RANKS[state.rank + 1]
+  if (!nextRank) return null
+  const required = promotionRequirements(state)
+  const quarters = Math.min(state.quartersInRank, RULES.promoMinQuarters)
+  return h('div', 'promotion-detail',
+    h('strong', '', `晋升条件 · ${nextRank.name}`),
+    h('p', '', `绩效 ${state.performance}/${required.performance} · 专业 ${state.skill}/${required.skill} · 上级好感 ${state.boss}/${required.boss}`),
+    h('p', '', `当前职级已任职 ${quarters}/${RULES.promoMinQuarters} 季。冬季评审，观察期会暂停晋升。`),
+  )
+}
+
+function riskNotice(state: GameState): HTMLElement | null {
+  const notices: string[] = []
+  if (state.flags.pip) {
+    const remaining = RULES.reviewQuarters - state.reviewStreak
+    notices.push(`观察期 · 再连续 ${remaining} 季结算绩效达到 ${RULES.reviewScore} 可解除。`)
+  } else if (state.phase === 'play' && state.card.id.startsWith('year-layoff')) {
+    notices.push(`年末绩效低于 ${layoffThreshold(state)}，本季有裁员风险。`)
+  }
+  if (state.companyId === 'startup' && state.runway <= 2) {
+    notices.push(`资金跑道 ${state.runway}。年底降到 0 会触发停摆危机。`)
+  }
+  if (state.health <= 32 || state.mood <= 30) {
+    const low = [state.health <= 32 ? '健康' : '', state.mood <= 30 ? '心情' : ''].filter(Boolean).join('和')
+    notices.push(`${low}偏低，归零会结束本局。`)
+  }
+  if (notices.length) return h('p', 'risk-notice', notices.join(' '))
+  if (state.phase === 'play' && state.lastTick?.clearedReview) {
+    return h('p', 'risk-notice cleared', '已解除观察期，可以重新参加晋升评审。')
+  }
+  return null
 }
 
 function bar(label: string, value: number, tone: string): HTMLElement {
@@ -543,11 +620,11 @@ function pills(state: GameState): HTMLElement {
   if (state.equity > 0) box.append(h('span', 'pill', `期权 ${state.equity}`))
   if (state.blame > 0) box.append(h('span', 'pill danger', `背锅 ${state.blame}`))
   const flags: [boolean, string][] = [
-    [state.flags.pip, '观察期'],
-    [state.flags.overtime, '加班体质'],
+    [state.flags.overtime, `加班 · 每季健康 -${overtimeHealthCost(state.stamina)}`],
     [state.flags.remote, '远程'],
     [state.flags.house, '有房'],
-    [state.flags.married, '有伴'],
+    [state.flags.partner && !state.flags.married, '有伴'],
+    [state.flags.married, '已婚'],
     [state.flags.famous, '出名'],
     [state.flags.hunted, '猎头'],
     [state.flags.rival, '梁子'],
@@ -646,14 +723,26 @@ function changeAttr(draft: Draft, key: keyof Attrs, delta: number) {
   if (next < 0 || next > RULES.maxAttr) return
   if (delta > 0 && pointsLeft(draft.attrs) <= 0) return
   draft.attrs = { ...draft.attrs, [key]: next }
-  render()
+  const step = delta < 0 ? 'minus' : 'plus'
+  const opposite = delta < 0 ? 'plus' : 'minus'
+  renderCreate(`attr-${key}-${step}`, `attr-${key}-${opposite}`)
+}
+
+function profileStatus(draft: Draft): string {
+  const remaining = pointsLeft(draft.attrs)
+  if (remaining) return `剩余 ${remaining} 点待分配`
+  if (!draft.name.trim()) return '填写名字即可上班'
+  if (seedProblem(draft.seed)) return '检查复现种子'
+  return '入职档案已就绪'
 }
 
 function refreshStart() {
   const button = document.querySelector('#start')
   const error = document.querySelector('.error')
+  const status = document.querySelector('.create-submit p')
   if (!(button instanceof HTMLButtonElement) || screen.kind !== 'create') return
   if (error) error.textContent = seedProblem(screen.draft.seed) ?? ''
+  if (status) status.textContent = profileStatus(screen.draft)
   button.disabled = !canStart(screen.draft)
 }
 

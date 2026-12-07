@@ -35,6 +35,9 @@ export const RULES = {
   promoPerformance: 64,
   promoBoss: 50,
   promoMinQuarters: 4,
+  reviewScore: 66,
+  reviewQuarters: 2,
+  firstYearLayoff: 30,
 }
 
 const BONUS_MONTHS = { S: 4, A: 2.5, B: 1.2, C: 0.4, D: 0 } as const
@@ -102,8 +105,15 @@ export function roundProgress(state: Pick<GameState, 'year' | 'quarter'>) {
 }
 
 export function monthlySalary(state: GameState): number {
-  const company = companyById(state.companyId)
-  return Math.round(RANKS[state.rank].salary * company.salaryMul * state.payRaise)
+  return Math.round(RANKS[state.rank].salary * companyById(state.companyId).salaryMul * state.payRaise)
+}
+
+export function monthlyExpense(state: GameState): number {
+  return state.flags.house ? RULES.houseExpense : RULES.expense
+}
+
+export function overtimeHealthCost(stamina: number): number {
+  return RULES.overtimeHealth - Number(stamina >= 6) - Number(stamina >= 9)
 }
 
 export function faceOf(state: GameState): 'ok' | 'meh' | 'bad' {
@@ -166,6 +176,8 @@ export function createGame(options: CreateOptions): GameState {
     boss: stats.boss,
     colleague: stats.colleague,
     luck: stats.luck,
+    stamina: options.attrs.body,
+    reviewStreak: 0,
     runway: company.runway,
     equity: options.companyId === 'startup' ? 22 : 0,
     blame: 0,
@@ -179,6 +191,25 @@ export function createGame(options: CreateOptions): GameState {
   }
   state.card = openingCard(state)
   return state
+}
+
+export function upgradeGame(state: GameState, attrs: Attrs): GameState {
+  const wedding = EVENTS.find(({ id }) => id === 'wedding')
+  const upgraded = {
+    ...state,
+    stamina: attrs.body,
+    reviewStreak: 0,
+    flags: {
+      ...state.flags,
+      partner: state.flags.married,
+      married: state.flags.married && state.log.some(({ title }) => title === wedding?.title),
+    },
+  }
+  if (state.phase === 'play' && (state.card.id === 'date' || state.card.id === 'wedding')) {
+    const event = EVENTS.find(({ id }) => id === state.card.id)
+    if (event) upgraded.card = present(upgraded, event)
+  }
+  return upgraded
 }
 
 export function weightOf(outcome: Outcome, state: GameState): number {
@@ -195,15 +226,46 @@ export function weightOf(outcome: Outcome, state: GameState): number {
 
 export function requirementReason(state: GameState, min?: Partial<StatNeed>): string | undefined {
   if (!min) return undefined
+  const missing: string[] = []
   for (const key of Object.keys(min) as (keyof StatNeed)[]) {
     const need = min[key]
-    if (need == null) continue
-    if (state[key] < need) {
-      const label = STAT_NAME[key]
-      return key === 'money' ? `需要${label} ${formatMoney(need)}` : `需要${label} ${need}`
+    const value = state[key]
+    if (need != null && value < need) {
+      const display = key === 'money' ? formatMoney : String
+      missing.push(`${STAT_NAME[key]} ${display(need)}（当前 ${display(value)}）`)
     }
   }
-  return undefined
+  return missing.length ? `需要 ${missing.join('、')}` : undefined
+}
+
+export function choicePreview(state: GameState, choice: ChoiceDef) {
+  const weighted = choice.outcomes.filter((outcome) => weightOf(outcome, state) > 0)
+  const outcomes = weighted.length ? weighted : choice.outcomes.slice(0, 1)
+  const changes = new Map<string, string[]>()
+  let endings = 0
+  for (const outcome of outcomes) {
+    const projected = { ...state, flags: { ...state.flags } }
+    if (applyOutcome(projected, outcome)) endings += 1
+    for (const { label, text } of diffChips(state, projected)) {
+      const values = changes.get(label) ?? []
+      values.push(text)
+      changes.set(label, values)
+    }
+  }
+  const varied = outcomes.length > 1
+  const effects = Array.from(changes).slice(0, 4).map(([label, values]) => {
+    if (values.length === outcomes.length && values.every((value) => value === values[0])) {
+      return `${label} ${values[0]}`
+    }
+    const signed = values.map((value) => value[0])
+    if (signed.every((sign) => sign === '+')) return `${label}可能上升`
+    if (signed.every((sign) => sign === '-')) return `${label}可能下降`
+    return `${label}可能变化`
+  })
+  return {
+    text: [varied ? '结果有变化' : '', ...effects].filter(Boolean).join(' · '),
+    ends: endings > 0 ? (endings === outcomes.length ? '会结束本局' : '可能结束本局') : undefined,
+  }
 }
 
 export function choose(state: GameState, index: number): GameState {
@@ -276,6 +338,7 @@ export function careerSummary(state: GameState): string {
   const role = roleById(state.roleId)
   const parts = [`${state.name}在${company.name}做${role.name}。`]
   if (state.flags.married) parts.push('有一桩把项目期挤开的婚礼。')
+  else if (state.flags.partner) parts.push('有了一个下班后还想见的人。')
   if (state.flags.house) parts.push('钥匙比工牌沉。')
   if (state.flags.famous) parts.push('有句话在公司里自己走了一段。')
   if (state.blame > 0) parts.push(`背锅记了 ${state.blame} 次。`)
@@ -296,7 +359,7 @@ export function shareText(state: GameState, ending?: Ending): string {
   ].filter(Boolean).join('\n')
 }
 
-function promotionRequirements(state: GameState) {
+export function promotionRequirements(state: GameState) {
   return { performance: RULES.promoPerformance, skill: 34 + state.rank * 8, boss: RULES.promoBoss }
 }
 
@@ -309,21 +372,12 @@ export function canPromote(state: GameState): boolean {
 }
 
 export function facesLayoff(state: GameState): boolean {
-  const score = state.performance
-  if (state.year <= 1) return score < 30
-  if (state.flags.pip && score < 66) return true
-  switch (state.companyId) {
-    case 'bigtech':
-      return score < 44
-    case 'outsource':
-      return score < 42
-    case 'startup':
-      return score < 40
-    case 'foreign':
-      return score < 34
-    case 'soe':
-      return score < 28
-  }
+  return state.performance < layoffThreshold(state)
+}
+
+export function layoffThreshold(state: GameState): number {
+  if (state.year <= 1) return RULES.firstYearLayoff
+  return state.flags.pip ? RULES.reviewScore : companyById(state.companyId).layoffFloor
 }
 
 function finish(state: GameState, endingId: string, text: string): GameState {
@@ -354,17 +408,18 @@ function applyTick(state: GameState, yearEnd: boolean): Tick {
     const months = BONUS_MONTHS[grade(state.performance)] * companyById(state.companyId).bonusMul
     bonus = Math.round(monthly * months)
   }
-  const expense = (state.flags.house ? RULES.houseExpense : RULES.expense) * 3
+  const expense = monthlyExpense(state) * 3
   const { performance, health, skill, mood, runway } = state
   applyDelta(state, {
     money: income + bonus - expense,
     performance: -RULES.performanceDecay,
-    health: state.flags.overtime ? -RULES.overtimeHealth : 1,
+    health: state.flags.overtime ? -overtimeHealthCost(state.stamina) : 1,
     skill: state.flags.overtime ? 2 : 1,
     mood: state.flags.overtime ? -RULES.overtimeMood : 0,
   })
   if (state.flags.remote) state.mood = clamp(state.mood + 2)
   if (yearEnd && state.companyId === 'startup') state.runway = Math.max(0, runway - 2)
+  const clearedReview = advanceReview(state)
 
   return {
     income,
@@ -375,13 +430,26 @@ function applyTick(state: GameState, yearEnd: boolean): Tick {
     skill: state.skill - skill,
     mood: state.mood - mood,
     runway: state.runway - runway,
+    clearedReview,
   }
+}
+
+function advanceReview(state: GameState): boolean {
+  if (!state.flags.pip) return false
+  state.reviewStreak = state.performance >= RULES.reviewScore ? state.reviewStreak + 1 : 0
+  if (state.reviewStreak < RULES.reviewQuarters) return false
+  state.flags.pip = false
+  state.reviewStreak = 0
+  return true
 }
 
 function applyOutcome(state: GameState, outcome: Outcome): string | undefined {
   const delta = outcome.delta
   if (delta) applyDelta(state, delta)
-  if (outcome.flag) Object.assign(state.flags, outcome.flag)
+  if (outcome.flag) {
+    if (outcome.flag.pip !== undefined && state.flags.pip !== outcome.flag.pip) state.reviewStreak = 0
+    Object.assign(state.flags, outcome.flag)
+  }
   if (outcome.payRaise) state.payRaise = clampFloat(state.payRaise + outcome.payRaise, 0.85, 1.8)
   if (outcome.promote && state.rank < RANKS.length - 1) {
     state.rank += 1
@@ -711,13 +779,24 @@ function bustCard(state: GameState): Card {
 
 function storyCard(state: GameState): Card {
   const available = EVENTS.filter((event) => isAvailable(event, state))
-  const urgent = available.filter((event) => event.urgent)
+  const urgent = available.filter((event) => typeof event.urgent === 'function' ? event.urgent(state) : event.urgent)
+  if (urgent.length) return present(state, pickWeighted(urgent, eventWeight, state))
+
   const fresh = available.filter((event) => state.seen[event.id] == null)
-  const pool = urgent.length ? urgent : fresh.length ? fresh : available
+  const specialty = fresh.filter((event) => event.roles?.length === 1)
+  const recentlyFeatured = EVENTS.some((event) =>
+    event.roles?.length === 1 && event.roles[0] === state.roleId
+      && state.quartersPlayed - (state.seen[event.id] ?? -Infinity) < RULES.repeatGap,
+  )
+  const pool = specialty.length && !recentlyFeatured ? specialty : fresh.length ? fresh : available
   const event = pool.length
-    ? pickWeighted(pool, (item) => item.weight ?? 1, state)
+    ? pickWeighted(pool, eventWeight, state)
     : CALM_EVENT
   return present(state, event)
+}
+
+function eventWeight(event: EventDef): number {
+  return event.weight ?? 1
 }
 
 function isAvailable(event: EventDef, state: GameState): boolean {
@@ -802,7 +881,8 @@ function pushFlag(chips: Chip[], before: Flags, after: Flags) {
     { key: 'pip', on: { label: '档案', text: '进入观察', tone: 'down' }, off: { label: '档案', text: '解除观察', tone: 'up' } },
     { key: 'overtime', on: { label: '作息', text: '加班体质', tone: 'down' }, off: { label: '作息', text: '准点下班', tone: 'up' } },
     { key: 'house', on: { label: '生活', text: '有了钥匙', tone: 'up' } },
-    { key: 'married', on: { label: '生活', text: '有了伴', tone: 'up' } },
+    { key: 'partner', on: { label: '生活', text: '有了伴', tone: 'up' } },
+    { key: 'married', on: { label: '生活', text: '成婚', tone: 'up' } },
     { key: 'remote', on: { label: '工位', text: '可以远程', tone: 'up' } },
     { key: 'famous', on: { label: '名声', text: '被记住了', tone: 'up' } },
     { key: 'hunted', on: { label: '外部', text: '猎头在看', tone: 'up' } },
@@ -854,6 +934,7 @@ function emptyFlags(): Flags {
     overtime: false,
     pip: false,
     hunted: false,
+    partner: false,
     married: false,
     house: false,
     famous: false,
@@ -890,7 +971,8 @@ export function tickLines(tick: Tick, startup: boolean): string[][] {
     drift('心情', tick.mood),
     startup && tick.runway ? drift('跑道', tick.runway) : '',
   ].filter(Boolean)
-  return [lines, drifts].filter((row) => row.length)
+  const review = tick.clearedReview ? ['已解除观察期'] : []
+  return [lines, drifts, review].filter((row) => row.length)
 }
 
 function drift(label: string, value: number): string {
