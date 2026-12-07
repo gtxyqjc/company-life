@@ -578,6 +578,9 @@ label.block { display: grid; gap: 6px; margin-top: 14px; font-size: 14px; }
 .ending-story { padding: clamp(20px, 4vw, 42px); background: #e2ece1; border: 1px solid #bdccc0; border-radius: 14px; }
 .ending-story > p, .ending-record > p { text-align: left; }
 .ending-story .seal { margin: 0 auto 20px; }
+.career-snapshot { margin-top: 20px; padding-top: 14px; border-top: 1px solid #bdccc0; text-align: left; }
+.career-snapshot p { margin: 6px 0 0; line-height: 1.7; }
+.ending-record .game-details { text-align: left; }
 .ending-record { display: grid; align-content: center; gap: 12px; }
 .ending-record .summary { margin: 0; }
 .ending > .actions, .ending > .note { grid-column: 1/-1; }

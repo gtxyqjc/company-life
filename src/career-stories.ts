@@ -75,15 +75,15 @@ export const COMPANY_STORIES: EventDef[] = [
     companies: ['startup'],
     choices: [
       {
-        label: '把样品箱拼成一张能折走的桌子',
-        outcomes: [{ weight: 1, text: '投资人没先问产品，先问桌子怎么收。你把折法画在纸箱背面，留了自己的电话。', delta: { skill: 4, network: 4 }, flag: { sideProject: true } }],
-      },
-      {
         label: '带客人边走边看样品',
         outcomes: [
           { weight: 3, text: '一群人走到楼下才谈完。咖啡摊老板借出两把凳子，换来一张全员签字的欠条。', delta: { network: 5, mood: 2 } },
           { weight: 2, text: '咖啡摊主听完演示，问能不能拿样品箱垫高磨豆机。这成了今天唯一一次真实用户测试。', delta: { mood: 3, network: 2 } },
         ],
+      },
+      {
+        label: '把样品箱拼成一张能折走的桌子',
+        outcomes: [{ weight: 1, text: '投资人没先问产品，先问桌子怎么收。你把折法画在纸箱背面，留了自己的电话。', delta: { skill: 4, network: 4 }, flag: { sideProject: true } }],
       },
     ],
   },
@@ -113,15 +113,15 @@ export const COMPANY_STORIES: EventDef[] = [
     companies: ['soe'],
     choices: [
       {
-        label: '陪他走到办妥为止，再画一份实走路线',
-        outcomes: [{ weight: 1, text: '你在转弯处标上了热水器和那盆歪脖子树。第二天，窗口玻璃上多了一张你的手绘图。', delta: { skill: 3, network: 5 }, flag: { sideProject: true } }],
-      },
-      {
         label: '把窗口的人请到门口解释一次',
         outcomes: [
           { weight: 3, text: '同事拿来了椅子和取号本。那天第一个坐下的，是那位终于找到窗口的大爷。', delta: { colleague: 5, mood: 2 } },
           { weight: 2, text: '管理员翻出旧钥匙，发现通往窗口的捷径一直锁着。大爷成了十年来第一个抄近路的人。', delta: { mood: 3, network: 2 } },
         ],
+      },
+      {
+        label: '陪他走到办妥为止，再画一份实走路线',
+        outcomes: [{ weight: 1, text: '你在转弯处标上了热水器和那盆歪脖子树。第二天，窗口玻璃上多了一张你的手绘图。', delta: { skill: 3, network: 5 }, flag: { sideProject: true } }],
       },
     ],
   },
@@ -151,15 +151,15 @@ export const COMPANY_STORIES: EventDef[] = [
     companies: ['aquarium'],
     choices: [
       {
-        label: '翻饲养日志，用鱼的口吻认真回信',
-        outcomes: [{ weight: 1, text: '小朋友回寄了一张画。饲养员第一次发现，写了三年的投喂记录还能当作家的素材。', delta: { mood: 5, skill: 3 }, flag: { sideProject: true } }],
-      },
-      {
         label: '带小朋友看石斑鱼怎么跟同类打招呼',
         outcomes: [
-          { weight: 3, text: '小朋友在玻璃前学了半天，最后郑重地把投诉改成了观察日记。', delta: { network: 3, colleague: 4 } },
-          { weight: 2, text: '石斑鱼压根没醒。小朋友把观察日记题目改成了「今天谁也别打扰它」。', delta: { mood: 3, network: 2 } },
+          { weight: 3, remember: 'fishDiary', text: '小朋友在玻璃前学了半天，最后郑重地把投诉改成了观察日记。', delta: { network: 3, colleague: 4 } },
+          { weight: 2, remember: 'fishDiary', text: '石斑鱼压根没醒。小朋友把观察日记题目改成了「今天谁也别打扰它」。', delta: { mood: 3, network: 2 } },
         ],
+      },
+      {
+        label: '翻饲养日志，用鱼的口吻认真回信',
+        outcomes: [{ weight: 1, text: '小朋友回寄了一张画。饲养员第一次发现，写了三年的投喂记录还能当作家的素材。', delta: { mood: 5, skill: 3 }, flag: { sideProject: true } }],
       },
     ],
   },
@@ -192,12 +192,12 @@ export const CAREER_FINALES: EventDef[] = [
     when: (state) => state.flags.sideProject === true && state.quartersPlayed - state.seen['lost-button'] >= 4,
     choices: [
       {
-        label: '带着展品去做第一季展览',
-        outcomes: [{ weight: 1, text: '你向同事借了七台旧显示器。布展那天，七个人全来了，各自带着一根他们坚信能用的视频线。', delta: { mood: 5 }, ending: 'lost-button' }],
-      },
-      {
         label: '把展品借出去，自己回项目组',
         outcomes: [{ weight: 1, text: '你给每件展品留了维护说明。第一封观众来信是问那只鼠标到底还能不能双击。', delta: { network: 5, skill: 3 } }],
+      },
+      {
+        label: '带着展品去做第一季展览',
+        outcomes: [{ weight: 1, text: '你向同事借了七台旧显示器。布展那天，七个人全来了，各自带着一根他们坚信能用的视频线。', delta: { mood: 5 }, ending: 'lost-button' }],
       },
     ],
   },
@@ -224,12 +224,12 @@ export const CAREER_FINALES: EventDef[] = [
     when: (state) => state.flags.sideProject === true && state.quartersPlayed - state.seen['last-timezone'] >= 4,
     choices: [
       {
-        label: '接过节目表，做全职制作人',
-        outcomes: [{ weight: 1, text: '拿到录音棚钥匙那天，你把原来的早会闹钟改名叫开台。第一段声音来自还没睡的老同事。', delta: { mood: 5 }, ending: 'last-timezone' }],
-      },
-      {
         label: '把录音剪成特别篇，周一照常开工',
         outcomes: [{ weight: 1, text: '特别篇播完，纽约同事单独发来一段夜雨。你把文件留在了桌面上。', delta: { network: 5, skill: 3 } }],
+      },
+      {
+        label: '接过节目表，做全职制作人',
+        outcomes: [{ weight: 1, text: '拿到录音棚钥匙那天，你把原来的早会闹钟改名叫开台。第一段声音来自还没睡的老同事。', delta: { mood: 5 }, ending: 'last-timezone' }],
       },
     ],
   },
@@ -256,12 +256,12 @@ export const CAREER_FINALES: EventDef[] = [
     when: (state) => state.flags.sideProject === true && state.quartersPlayed - state.seen['badge-choir'] >= 4,
     choices: [
       {
-        label: '带上录音机，签下园区巡演',
-        outcomes: [{ weight: 1, text: '你交回三张卡，保安特意把每一道门又刷了一次，让你录完最后一轨。', delta: { mood: 5 }, ending: 'badge-choir' }],
-      },
-      {
         label: '把采样留给乐队，回去做交付',
         outcomes: [{ weight: 1, text: '乐队把你写进了演出单的采样栏。周一进门，物业师傅哼的正是副歌。', delta: { network: 5, skill: 3 } }],
+      },
+      {
+        label: '带上录音机，签下园区巡演',
+        outcomes: [{ weight: 1, text: '你交回三张卡，保安特意把每一道门又刷了一次，让你录完最后一轨。', delta: { mood: 5 }, ending: 'badge-choir' }],
       },
     ],
   },
@@ -272,12 +272,12 @@ export const CAREER_FINALES: EventDef[] = [
     when: (state) => state.flags.sideProject === true && state.quartersPlayed - state.seen['fish-mail'] >= 4,
     choices: [
       {
-        label: '交回原岗位的排班表，坐上编辑席',
-        outcomes: [{ weight: 1, text: '你在编辑桌上摆了两个信筐。左边是来信，右边是需要等鱼醒来才能回答的问题。', delta: { mood: 5 }, ending: 'fish-mail' }],
-      },
-      {
         label: '只写这一期，留在馆里带参观',
         outcomes: [{ weight: 1, text: '孩子们寄来了一袋折纸鱼。你把它们挂在入口，讲解从那封投诉信开始。', delta: { network: 5, skill: 3 } }],
+      },
+      {
+        label: '交回原岗位的排班表，坐上编辑席',
+        outcomes: [{ weight: 1, text: '你在编辑桌上摆了两个信筐。左边是来信，右边是需要等鱼醒来才能回答的问题。', delta: { mood: 5 }, ending: 'fish-mail' }],
       },
     ],
   },

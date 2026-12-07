@@ -1,11 +1,15 @@
-import type { EventDef } from './types'
+import type { EventDef, GameState, Memory } from './types'
 import { CAREER_FINALES, COMPANY_STORIES } from './career-stories'
 import { WORKPLACE_EVENTS } from './workplace-events'
+
+function remembers(memory: Memory) {
+  return (state: GameState) => state.quartersPlayed - (state.memories?.[memory] ?? Infinity) >= 2
+}
 
 export const CALM_EVENT: EventDef = {
   id: 'calm',
   title: '难得安静的一季',
-  text: '没有事故，没有空降，日历居然能看见底。这种安静在公司里不算奖励，更像天气，你得决定拿它做什么。',
+  text: '下午三点，最后一个会取消了。日历空着，茶还是热的。',
   weight: 0.65,
   choices: [
     {
@@ -49,6 +53,42 @@ export const EVENTS: EventDef[] = [
   ...COMPANY_STORIES,
   ...CAREER_FINALES,
   ...WORKPLACE_EVENTS,
+  {
+    id: 'newbie-walkthrough', title: '小许在你讲错的时候举了手',
+    text: '你正给一屋子人演示流程，小许举起手。屏幕上那一步，恰好是你当年带他走过的。上周它改了。',
+    once: true, urgent: true, when: remembers('walkthrough'),
+    choices: [
+      { label: '把翻页笔递给小许', outcomes: [{ weight: 1, text: '他接过去，先教大家怎么撤回刚才那一步。台下响起一片很整齐的鼠标声。', delta: { colleague: 5, network: 2 } }] },
+      { label: '让大家先别点，自己从头走一遍', outcomes: [{ weight: 1, text: '原来点错了也有回头路。散会时，小许把那一页拍走，说这个错值得留给下届看。', delta: { skill: 4, performance: 3 } }] },
+    ],
+  },
+  {
+    id: 'newbie-bookmarks', title: '小许带来了《死链名录》',
+    text: '当初你发给小许的链接，他逐个点过。今天他带着一张表回来，其中三个入口绕一圈还能回到第一个。',
+    once: true, urgent: true, when: remembers('bookmarks'),
+    choices: [
+      { label: '陪他逐个敲门，找页面的主人', outcomes: [{ weight: 1, text: '两个人敲到财务，发现最后一页归一位已经退休的会计。她在电话里一字不差地背出了报销流程。', delta: { network: 5, colleague: 3 } }] },
+      { label: '把循环路线画成寻路题，请下一批新人试走', outcomes: [{ weight: 1, text: '试走的人在第一个路口就停了：「我连账号都没有。」小许默默给地图加了个起点。', delta: { skill: 4, performance: 2 } }] },
+    ],
+  },
+  {
+    id: 'newbie-first-task', title: '小许也有了一个新人',
+    text: '小许把当年接手的那个小问题写进了入职练习。轮到他带人，他拿着答案来问你：「我该憋到什么时候？」',
+    once: true, urgent: true, when: remembers('firstTask'),
+    choices: [
+      { label: '坐到最后一排，陪他一起憋', outcomes: [{ weight: 1, text: '新人交了第三种答案。小许低头看了看自己的两种，把讲义最后一页撕了。', delta: { colleague: 4, skill: 3 } }] },
+      { label: '找个信封，把答案封好交给新人', outcomes: [{ weight: 1, text: '那人一整天没拆。下班前你看见信封上的字：「实在没辙了再开。」', delta: { mood: 4, network: 2 } }] },
+    ],
+  },
+  {
+    id: 'fish-diary-visit', title: '石斑鱼的观察员又来了',
+    text: '上次写观察日记的小朋友这回带了全班。二十多支铅笔举在玻璃前。饲养员问你：「它要是睡一下午呢？」',
+    companies: ['aquarium'], once: true, urgent: true, when: remembers('fishDiary'),
+    choices: [
+      { label: '请全班轮流值班，记下它第一次动', outcomes: [{ weight: 1, text: '等到第三组，鱼动了一下左鳍。记录员把时间写到秒，划了两道下划线。', delta: { skill: 3, colleague: 4 } }] },
+      { label: '让饲养员坐到玻璃这边，也领张观察纸', outcomes: [{ weight: 1, text: '孩子们画鱼，师傅画孩子。收作业时，两边都说对方今天特别活跃。', delta: { mood: 5, network: 3 } }] },
+    ],
+  },
   CALM_EVENT,
   {
     id: 'req-change',
@@ -661,7 +701,8 @@ export const EVENTS: EventDef[] = [
   {
     id: 'newbie',
     title: '新来的人被分到了你旁边',
-    text: '对方的问题又小又密：wifi、报销、那个文档到底以哪一版为准。你看着自己当年没人回答的那些坑，它们现在有了地址。',
+    text: '小许第一天报到，已经收藏了三份《最新版入职须知》。他推过椅子，小声问你：「这三份连 Wi-Fi 密码都不一样，我信哪份？」',
+    once: true,
     minQuarter: 4,
     minRank: 1,
     choices: [
@@ -670,7 +711,8 @@ export const EVENTS: EventDef[] = [
         outcomes: [
           {
             weight: 1,
-            text: '你牺牲了一个星期的专注。对方活了下来，并且开始在会上帮你补句子。',
+            remember: 'walkthrough',
+            text: '你带小许把报销走了一遍。周五他独自去财务，回来时顺手捎回了你上个月漏签的单子。',
             delta: { performance: -2, colleague: 6, network: 4, mood: 3, boss: 3, skill: 1 },
             flag: { mentor: true },
           },
@@ -681,7 +723,8 @@ export const EVENTS: EventDef[] = [
         outcomes: [
           {
             weight: 1,
-            text: '链接很全。人在链接面前还是会迷路。对方后来问了别人，你在别人嘴里变成了「比较忙的那位」。',
+            remember: 'bookmarks',
+            text: '小许新建了一个收藏夹。下午你路过，看见他在茶水间问人：「这一页写的三楼，指的是搬家前还是搬家后？」',
             delta: { performance: 2, colleague: -4, mood: 1 },
           },
         ],
@@ -692,12 +735,14 @@ export const EVENTS: EventDef[] = [
           {
             weight: 2,
             favor: { luck: 0.2 },
-            text: '小问题被改好了，对方也很得意。你获得了时间，对方获得了第一次被合并的记录。',
+            remember: 'firstTask',
+            text: '小许修好了表单里那个谁也点不动的勾。午饭前他偷偷点开了三次，专门看那个勾落下去。',
             delta: { performance: 4, colleague: 3, skill: 1 },
           },
           {
             weight: 2,
-            text: '小问题引爆了一个大问题。复盘的时候，两个人的名字挨在一起。',
+            remember: 'firstTask',
+            text: '小许一改，整张表都不能勾了。你们挨个把格子救回来，复盘记录的署名栏里也挤了两个人。',
             delta: { performance: -4, blame: 1, colleague: -2, mood: -4 },
           },
         ],

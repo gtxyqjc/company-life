@@ -4,6 +4,7 @@ import { CAREER_ENDINGS, COMPANY_STORIES } from '../src/career-stories'
 import { EVENTS } from '../src/events'
 import {
   RULES,
+  careerSnapshot,
   choose,
   continueGame,
   createGame,
@@ -52,10 +53,12 @@ describe('开局', () => {
       for (let seed = 1; seed <= 48 && !reached; seed++) {
         let state = createGame({ name: '测', attrs: steady, roleId: companyRoles(company.id)[0].id, companyId: company.id, seed })
         if (state.card.id !== story.id) continue
-        state = playUntil(state, (s) => enabled(s).find((index) => {
-          const end = choose(s, index).result?.endingId
-          return !end || end === story.id
-        }) ?? enabled(s)[0])
+        state = playUntil(state, (s) => {
+          const options = enabled(s)
+          const storyAction = options.find((i) => s.card.choices[i].outcomes.some((o) =>
+            o.ending === story.id || o.flag?.sideProject))
+          return storyAction ?? options.find((i) => !choose(s, i).result?.endingId) ?? options[0]
+        })
         reached = state.endingId === story.id
       }
       expect(reached, company.name).toBe(true)
@@ -83,6 +86,37 @@ describe('开局', () => {
 })
 
 describe('选择与结局', () => {
+  it.each([
+    ['newbie', '认认真真带一周', 'newbie-walkthrough'],
+    ['newbie', '丢一堆链接，让对方自助', 'newbie-bookmarks'],
+    ['newbie', '让对方先改一个你懒得改的小问题', 'newbie-first-task'],
+    ['fish-mail', '带小朋友看石斑鱼怎么跟同类打招呼', 'fish-diary-visit'],
+  ])('在 %s 选择「%s」会隔季遇到对应的后续', (id, label, followupId) => {
+    let state = base(id === 'fish-mail' ? 'aquarium' : 'soe')
+    const first = EVENTS.find((e) => e.id === id)!
+    const followup = EVENTS.find((e) => e.id === followupId)!
+    expect(followup.when!(state)).toBe(false)
+    state.card = first
+    state.seen[id] = state.quartersPlayed
+    state = continueGame(choose(state, first.choices.findIndex((c) => c.label === label)))
+    expect(followup.when!(state)).toBe(false)
+    state = calmStep(JSON.parse(JSON.stringify(state)))
+    expect(state.card.id).toBe(followupId)
+    for (let i = 0; i < 6; i++) {
+      state = calmStep(state)
+      expect(state.card.id).not.toBe(followupId)
+    }
+  })
+
+  it('同为八年结局，专长、人际、生活状态和透支会留下不同夹页', () => {
+    const state = { ...base(), endingId: 'legend', skill: 50, performance: 50, boss: 50, network: 50, colleague: 50, health: 50, mood: 50 }
+    expect(new Set([
+      careerSnapshot(state), careerSnapshot({ ...state, skill: 90 }),
+      careerSnapshot({ ...state, colleague: 90 }), careerSnapshot({ ...state, mood: 90 }),
+      careerSnapshot({ ...state, health: 25 }), careerSnapshot({ ...state, mood: 25 }),
+    ]).size).toBe(6)
+  })
+
   it('没达到条件的选项不会生效', () => {
     const state = base()
     state.card = {

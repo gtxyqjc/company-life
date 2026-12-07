@@ -4,6 +4,7 @@ import {
   RULES,
   attrsError,
   careerSummary,
+  careerSnapshot,
   choose,
   continueGame,
   createGame,
@@ -474,9 +475,12 @@ function gameView(current: GameScreen): HTMLElement {
 
 function endingView({ state, draft }: GameScreen): HTMLElement {
   const ending = ENDINGS.find((item) => item.id === state.endingId)
-  const again = h('button', 'primary', '同一份档案再入职')
+  const again = h('button', 'primary', '同角色，换一局')
   again.type = 'button'
-  again.addEventListener('click', () => begin({ ...draft, seed: String(state.seed) }))
+  again.addEventListener('click', () => begin({ ...draft, seed: '' }))
+  const replay = h('button', 'ghost', '重玩同一种子')
+  replay.type = 'button'
+  replay.addEventListener('click', () => begin({ ...draft, seed: String(state.seed) }))
   const fresh = h('button', 'ghost', '回到标题')
   fresh.type = 'button'
   fresh.addEventListener('click', showTitle)
@@ -500,18 +504,16 @@ function endingView({ state, draft }: GameScreen): HTMLElement {
     h('div', 'ending-story',
       h('div', ending && ending.name.length > 2 ? 'seal big small' : 'seal big', ending?.name ?? '结局'),
       heading, h('p', '', ending?.text ?? state.result?.text),
+      h('div', 'career-snapshot', h('h3', 'kicker', '档案夹页'), h('p', '', careerSnapshot(state))),
       state.result?.chips.length ? chips(state.result.chips) : null),
     h('div', 'ending-record', roundStatus(state), h('p', 'summary', careerSummary(state)), settlement(state), h(
       'div',
       'stats',
       metric('存款', formatMoney(state.money)),
-      metric('绩效', grade(state.performance)),
       metric('职级', RANKS[state.rank].name),
-      metric('心情', state.mood),
-      metric('健康', state.health),
       metric('月薪', formatMoney(monthlySalary(state))),
-    )),
-    h('div', 'actions', again, copy, fresh),
+    ), h('details', 'game-details', h('summary', '', '查看结局时的九项属性'), attributes(state))),
+    h('div', 'actions', again, fresh, replay, copy),
     h('p', 'note', copyNote || (storageUnavailable ? '浏览器无法保存本次结局。' : '')),
   )
 }

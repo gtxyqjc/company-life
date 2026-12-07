@@ -300,6 +300,20 @@ export function careerSummary(state: GameState): string {
   return parts.join('')
 }
 
+export function careerSnapshot(state: GameState): string {
+  if (state.health <= 30) return '工牌套里还夹着一张调休单。「事由」那一栏，你头一次只写了两个字：休息。'
+  if (state.mood <= 30) return '你翻完相册才发现，最近最喜欢的一张照片，是某天下班时偶然拍到的晚霞。那天干了什么，倒忘了。'
+  const craft = (state.skill + state.performance) / 2
+  const people = (state.colleague + state.network + state.boss) / 3
+  const life = (state.health + state.mood) / 2
+  if (Math.max(craft, people, life) - Math.min(craft, people, life) < 8) {
+    return '抽屉里有本写到一半的笔记。前半本记工作，后半本从末页倒着记午饭搭子推荐的小馆子。两头快碰上了。'
+  }
+  if (people >= craft && people >= life) return '那张大合照洗出来的时候，有人把名字写在背面。写到你这儿，三个人抢笔，各自添了一个只有他们才叫的外号。'
+  if (craft >= life) return '那本被借得卷了边的手册终于回到你桌上。你翻到自己写的那一页，旁边多了一行陌生的铅笔字：「照这个做，成了。」'
+  return '手机里留着一张手绘地图。从公司出发，走十五分钟，有面馆、有球场，还有一张傍晚刚好晒得到太阳的长椅。'
+}
+
 export function shareText(state: GameState, ending?: Ending): string {
   const company = companyById(state.companyId)
   const role = roleById(state.roleId, state.companyId)
@@ -399,6 +413,7 @@ function advanceReview(state: GameState): boolean {
 }
 
 function applyOutcome(state: GameState, outcome: Outcome): string | undefined {
+  if (outcome.remember) (state.memories ??= {})[outcome.remember] = state.quartersPlayed
   const delta = outcome.delta
   if (delta) applyDelta(state, delta)
   if (outcome.flag) {

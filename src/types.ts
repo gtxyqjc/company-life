@@ -48,8 +48,11 @@ export type FavorKey =
   | 'mood'
   | 'health'
 
+export type Memory = 'walkthrough' | 'bookmarks' | 'firstTask' | 'fishDiary'
+
 export interface Outcome {
   weight: number
+  remember?: Memory
   favor?: Partial<Record<FavorKey, number>>
   text: string
   gossip?: string
@@ -166,6 +169,7 @@ export interface GameState {
   payRaise: number
   flags: Flags
   seen: Record<string, number>
+  memories?: Partial<Record<Memory, number>>
   log: LogEntry[]
   gossip: string
   phase: Phase
