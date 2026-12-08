@@ -1,5 +1,7 @@
 import type { EventDef, GameState, Memory } from './types'
 import { CAREER_FINALES, COMPANY_STORIES } from './career-stories'
+import { JOB_ARCS } from './job-arcs'
+import { LIFE_THREADS } from './life-threads'
 import { WORKPLACE_EVENTS } from './workplace-events'
 
 function remembers(memory: Memory) {
@@ -50,6 +52,8 @@ export const CALM_EVENT: EventDef = {
 }
 
 export const EVENTS: EventDef[] = [
+  ...JOB_ARCS,
+  ...LIFE_THREADS,
   ...COMPANY_STORIES,
   ...CAREER_FINALES,
   ...WORKPLACE_EVENTS,
@@ -97,7 +101,7 @@ export const EVENTS: EventDef[] = [
     roles: ['dev', 'pm', 'design', 'qa'],
     choices: [
       {
-        label: '今晚就改完',
+        label: '今晚就把刚改的需求做完，明天站会前交',
         outcomes: [
           {
             weight: 2,
@@ -459,44 +463,44 @@ export const EVENTS: EventDef[] = [
   },
   {
     id: 'microwave',
-    title: '微波炉里的鱼',
-    text: '十一点五十二分，茶水间升起一种无法被企业文化解释的气味。有人装着没闻见。你的便当还在袋子里，这个点已经不算早。',
+    title: '共享冰箱里的便当被吃掉了',
+    text: '盒子还在，饭不在。盖子上贴着一张没署名的便签：「以为是今天的试吃，赔不是。」你的午饭时间已经开始了。',
     once: true,
     choices: [
       {
-        label: '打开窗，什么都不说',
+        label: '把便签贴到茶水间门口，请对方补上名字',
         outcomes: [
           {
             weight: 1,
-            text: '风进来了。没人感谢你，但下午的会少了一层味道。你觉得这就是文明。',
-            delta: { colleague: 2, mood: 3 },
+            text: '午休结束前，便签下面多了一行字和一个饭钱。你没追问是谁，下午的会正常开始。',
+            delta: { colleague: 2, mood: 2, money: 30 },
           },
         ],
       },
       {
-        label: '在群里委婉提醒',
+        label: '在部门群里说午饭没了，请对方把便签上的名字补上',
         outcomes: [
           {
             weight: 2,
             favor: { luck: 0.2 },
-            text: '你发了个「鱼也很香，就是会议室离得近」。有人回了道歉表情。危机解除。',
+            text: '有人私聊把钱转来，还附了下次会先看名字。冰箱门上后来多了一条「先问再动」的纸条。',
             delta: { colleague: 1, mood: 2, network: 1 },
           },
           {
             weight: 2,
-            text: '群里安静了很久，然后有人私聊你：那是处座的鱼。你决定下午去买空气清新剂，也买一点教训。',
-            delta: { boss: -4, mood: -3 },
-            gossip: '有人在群里评论了那条鱼。',
+            text: '群里没人认。你下楼吃了面，便签在门口贴到下班，最后被保洁收走。',
+            delta: { mood: -3, money: -35 },
+            gossip: '有人的午饭在茶水间不翼而飞。',
           },
         ],
       },
       {
-        label: '出去吃，把位置让给气味',
+        label: '洗掉空盒，下楼自己吃，这事就当没发生',
         outcomes: [
           {
             weight: 1,
-            text: '你在楼下吃了一碗面。阳光普通，面普通，普通得让人想把工位搬到这里来。',
-            delta: { money: -35, mood: 6, health: 2 },
+            text: '面很普通。空盒归位的时候，你把便签揭下来扔了。下午没有人再提试吃。',
+            delta: { mood: 1, health: 1, money: -35 },
           },
         ],
       },
@@ -552,7 +556,7 @@ export const EVENTS: EventDef[] = [
     once: true,
     choices: [
       {
-        label: '删掉',
+        label: '删掉这条朋友圈，当作没发过',
         outcomes: [
           {
             weight: 1,
@@ -944,7 +948,7 @@ export const EVENTS: EventDef[] = [
     when: (s) => s.equity >= 12,
     choices: [
       {
-        label: '卖掉，落袋',
+        label: '把已经能卖的期权卖掉，钱先落到自己卡里',
         outcomes: [
           {
             weight: 1,
@@ -954,7 +958,7 @@ export const EVENTS: EventDef[] = [
         ],
       },
       {
-        label: '留着，继续赌公司',
+        label: '先不卖这些期权，继续等公司以后的股价',
         outcomes: [
           {
             weight: 1,
@@ -1054,123 +1058,6 @@ export const EVENTS: EventDef[] = [
             text: '简历比笑话诚实。你把它存好，没有投。知道自己能走，和真的走，是两种自由。',
             delta: { mood: 3, skill: 1 },
             flag: { hunted: true },
-          },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'house',
-    title: '中介发来一套能看的',
-    text: '户型图被修得很亮。首付的数字也亮着。你在工位上把月供和月薪叠在一起看，叠了三次。',
-    once: true,
-    urgent: true,
-    minQuarter: 8,
-    when: (s) => s.money >= 260000 && !s.flags.house,
-    choices: [
-      {
-        label: '付首付',
-        outcomes: [
-          {
-            weight: 1,
-            text: '钥匙比工牌重。每个月的工资有了一部分新的去处。你站在空房间里，突然很想睡觉。',
-            delta: { money: -250000, mood: 10, health: -2 },
-            flag: { house: true },
-            gossip: '有人开始研究装修，而不是跳槽。',
-          },
-        ],
-      },
-      {
-        label: '再租一阵',
-        outcomes: [
-          {
-            weight: 1,
-            text: '你把户型图关了。钱还在，选择也还在。你只是还没准备好让一间房子来安排你的季度。',
-            delta: { mood: -3 },
-          },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'date',
-    title: '家里给你安排了一顿晚饭',
-    text: '对方也在互联网公司，这被双方家长视为一种兼容性。地点在你公司附近，时间卡在一个你可能要加班的周四。',
-    once: true,
-    minQuarter: 3,
-    choices: [
-      {
-        label: '去，把手机扣过来',
-        outcomes: [
-          {
-            weight: 2,
-            favor: { luck: 0.35 },
-            text: '晚饭比预想的好。你们抱怨了各自的周报，抱怨完居然还想再约。',
-            delta: { mood: 10, health: 2, performance: -2 },
-            flag: { partner: true },
-            gossip: '有人周四晚上居然没在工位。',
-          },
-          {
-            weight: 2,
-            text: '对方也在看消息。你们礼貌地结束了这顿饭，像结束一场没有结论的评审。',
-            delta: { mood: -4, money: -120 },
-          },
-        ],
-      },
-      {
-        label: '加班，让家里替你道歉',
-        outcomes: [
-          {
-            weight: 1,
-            text: '你留下了。项目没有因为你留下而提前结束，晚饭却结束了。',
-            delta: { performance: 3, mood: -6, boss: 2, health: -3 },
-            flag: { overtime: true },
-          },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'wedding',
-    title: '婚礼和上线在同一个月',
-    text: '请柬已经印了。项目组的日历也印了，虽然它不是印在纸上。两边都觉得自己才是那个不能改期的仪式。',
-    once: true,
-    urgent: true,
-    minQuarter: 6,
-    when: (s) => s.flags.partner && !s.flags.married,
-    choices: [
-      {
-        label: '请假，把交接写清楚',
-        min: { skill: 40 },
-        outcomes: [
-          {
-            weight: 1,
-            text: '你请假的那些天，线上很安静。安静是你写的那份交接带来的。你在婚礼上居然没有看群。',
-            delta: { mood: 12, health: 4, performance: 2, colleague: 3, boss: 1 },
-            flag: { married: true },
-          },
-        ],
-      },
-      {
-        label: '婚礼当天远程盯着',
-        outcomes: [
-          {
-            weight: 1,
-            text: '你在敬酒的间隙回了三条消息。没人怪你，除了你自己。项目没事，照片里你的眼睛在看别处。',
-            delta: { performance: 4, mood: -8, health: -4, boss: 3 },
-            flag: { married: true },
-          },
-        ],
-      },
-      {
-        label: '把上线日期谈走',
-        min: { boss: 55 },
-        outcomes: [
-          {
-            weight: 1,
-            text: '你把日期谈开了。{lead}说了句「家庭重要」，并且看起来是真的这么想。你记住了这句。',
-            delta: { boss: 2, mood: 8, network: 2, performance: -1 },
-            flag: { married: true },
           },
         ],
       },
@@ -1420,7 +1307,7 @@ export const EVENTS: EventDef[] = [
         ],
       },
       {
-        label: '硬推，当个人情',
+        label: '不管匹配度，先把亲戚的简历推进去',
         outcomes: [
           {
             weight: 2,
@@ -2095,7 +1982,7 @@ export const EVENTS: EventDef[] = [
         ],
       },
       {
-        label: '拦住发布',
+        label: '拦住这次发布，等缺陷能复现再放行',
         outcomes: [
           {
             weight: 2,
@@ -2434,7 +2321,7 @@ export const EVENTS: EventDef[] = [
         ],
       },
       {
-        label: '陪到底',
+        label: '把这顿饭陪到最后，直到客户先走',
         outcomes: [
           {
             weight: 1,
@@ -2458,33 +2345,33 @@ export const EVENTS: EventDef[] = [
   },
   {
     id: 'printer',
-    title: '打印机在你最急的时候卡纸',
-    text: '合同要在十分钟后被拿走。机器发出一种小动物受伤的声音。前台说维修下午到。下午对这张纸来说是下一个地质年代。',
+    title: '签字页在快递柜里，取件码是离职同事的',
+    text: '前台把手机递过来。柜门还剩四十分钟，收件人是上周离开的人。里面是今天必须交的那份签字页，你的名字在抄送里。',
     once: true,
     choices: [
       {
-        label: '自己把纸掏出来',
+        label: '打给离职的同事，请他把取件码发过来',
         outcomes: [
           {
             weight: 2,
-            favor: { luck: 0.3 },
-            text: '你掏出来了，手上一块碳粉，纸是完整的。前台看你的眼神像在看一位老师傅。',
-            delta: { mood: 3, colleague: 2, performance: 2 },
+            favor: { luck: 0.3, network: 0.02 },
+            text: '他秒回了码，还说柜子底层容易卡。你取出一份完整的签字页，前台把超时前的门关上了。',
+            delta: { mood: 3, network: 2, performance: 2 },
           },
           {
             weight: 2,
-            text: '纸碎在了里面。你的手上、合同上、心情上，都是碳粉。',
-            delta: { mood: -5, performance: -2 },
+            text: '电话没人接。四十分钟走完，柜门改由快递公司回收。签字页要等到明天再寄一次。',
+            delta: { mood: -4, performance: -2 },
           },
         ],
       },
       {
-        label: '跑到楼下打印店',
+        label: '请前台登记无人认领，自己先重做一页让在场的人补签',
         outcomes: [
           {
             weight: 1,
-            text: '你跑下去又跑上来，刚好赶上。电梯里你看着那张还热的纸，觉得自己今天的运动量达标了。',
-            delta: { money: -20, health: -2, mood: 2, performance: 3 },
+            text: '新的一页在截止前签完。快递柜里的那份明天会退回。你在页脚写了：此页替代柜中未取出的一版。',
+            delta: { skill: 2, performance: 3, mood: 1 },
           },
         ],
       },
@@ -2702,7 +2589,7 @@ export const EVENTS: EventDef[] = [
     minQuarter: 2,
     choices: [
       {
-        label: '报，硬挤出晚上',
+        label: '报名这门课，晚上挤出时间去上',
         outcomes: [
           {
             weight: 1,

@@ -89,14 +89,14 @@ export const WORKPLACE_EVENTS: EventDef[] = [
     minQuarter: 4,
     choices: [
       {
-        label: '赌演员第一条就对',
+        label: '把剩下的雨水全用在第一条，赌演员一次就能过',
         outcomes: [
           { weight: 1, text: '雨落、转身、停机。一条过了。导演舍不得剩下的半箱水，叫大家把脏车开来。', delta: { performance: 7, boss: 4 } },
           { weight: 1, text: '雨落、转身、卖盒饭的骑进镜头。导演盯着回放，说先问问他明天有没有档期。', delta: { mood: -3, network: 4 } },
         ],
       },
       {
-        label: '让镜头先跟着那只袖口',
+        label: '先别淋全身，让镜头只拍已经湿掉的那只袖口',
         outcomes: [
           { weight: 1, text: '袖口滴下来的水在特写里像一场暴雨。收工时演员终于能换衣服了。', delta: { skill: 6, colleague: 3 } },
         ],
@@ -253,31 +253,9 @@ export const WORKPLACE_EVENTS: EventDef[] = [
         ],
       },
       {
-        label: '替椅子宣布散会',
+        label: '替那把空椅子宣布散会，让大家离开会议室',
         outcomes: [
           { weight: 1, text: '走廊里，原本不肯表态的两个人站着把事情定了。椅子留在屋里，保住了全票好评。', delta: { mood: 7, boss: -2 } },
-        ],
-      },
-    ],
-  },
-  {
-    id: 'printer-confession',
-    title: '打印机开始吐匿名情书',
-    text: '第一页写着「很高兴这八年有你」。纸盒还剩一整包，所有人都记起自己有急事要打印。',
-    once: true,
-    minQuarter: 3,
-    choices: [
-      {
-        label: '守住出纸口，等失主来认',
-        outcomes: [
-          { weight: 1, text: '行政跑来抱走那叠纸。原来是写给老楼的告别信，最后一行感谢一楼那家煎饼摊。', delta: { colleague: 6, mood: 4 } },
-        ],
-      },
-      {
-        label: '给打印机回一封',
-        outcomes: [
-          { weight: 1, text: '你把纸放上扫描台。隔壁部门收到了回复，下午真有人提着一束花来找型号相同的那台机器。', delta: { network: 6, mood: 5 } },
-          { weight: 1, text: '机器提示双面卡纸。你和维修师傅一起把这段感情拆成了零件。', delta: { skill: 5, health: -2 } },
         ],
       },
     ],

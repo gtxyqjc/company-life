@@ -179,8 +179,17 @@ export function createGame(options: CreateOptions): GameState {
   return state
 }
 
+const LEGACY_VOW = '婚礼和上线在同一个月'
+
+function vowedInLog(state: GameState): boolean {
+  const titles = new Set(
+    EVENTS.filter((event) => event.choices.some((choice) => choice.outcomes.some((outcome) => outcome.flag?.married))).map((event) => event.title),
+  )
+  titles.add(LEGACY_VOW)
+  return state.log.some((entry) => titles.has(entry.title))
+}
+
 export function upgradeGame(state: GameState, attrs: Attrs): GameState {
-  const wedding = EVENTS.find(({ id }) => id === 'wedding')
   const upgraded = {
     ...state,
     stamina: attrs.body,
@@ -188,10 +197,10 @@ export function upgradeGame(state: GameState, attrs: Attrs): GameState {
     flags: {
       ...state.flags,
       partner: state.flags.married,
-      married: state.flags.married && state.log.some(({ title }) => title === wedding?.title),
+      married: state.flags.married && vowedInLog(state),
     },
   }
-  if (state.phase === 'play' && (state.card.id === 'date' || state.card.id === 'wedding')) {
+  if (state.phase === 'play' && /^(date|wedding|romance-|house-)/.test(state.card.id)) {
     const event = EVENTS.find(({ id }) => id === state.card.id)
     if (event) upgraded.card = present(upgraded, event)
   }
@@ -299,9 +308,9 @@ export function careerSummary(state: GameState): string {
   const company = companyById(state.companyId)
   const role = roleById(state.roleId, state.companyId)
   const parts = [`${state.name}在${company.name}做${role.name}。`]
-  if (state.flags.married) parts.push('有一桩把项目期挤开的婚礼。')
+  if (state.flags.married) parts.push('有一段已经写进日子里的关系。')
   else if (state.flags.partner) parts.push('有了一个下班后还想见的人。')
-  if (state.flags.house) parts.push('钥匙比工牌沉。')
+  if (state.flags.house) parts.push('有一把不跟工牌放在一起的钥匙。')
   if (state.flags.famous) parts.push('有句话在公司里自己走了一段。')
   if (state.blame > 0) parts.push(`背锅记了 ${state.blame} 次。`)
   return parts.join('')
@@ -453,11 +462,23 @@ function applyDelta(state: GameState, delta: Delta) {
 }
 
 function openingCard(state: GameState): Card {
+  const arc = nextArcChapter(state)
   const local = COMPANY_STORIES.filter((event) => event.companies?.includes(state.companyId))
-  const job = EVENTS.filter((event) => event.roles?.length === 1 && isAvailable(event, state))
-  const event = pickWeighted([...FIRST_DAYS, ...local, ...job], eventWeight, state)
+  const job = EVENTS.filter((event) => event.roles?.length === 1 && !event.id.startsWith('arc-') && isAvailable(event, state))
+  const event = arc ?? pickWeighted([...FIRST_DAYS, ...local, ...job], eventWeight, state)
   state.seen[event.id] = 0
   return present(state, event)
+}
+
+function nextArcChapter(state: GameState): EventDef | undefined {
+  const prefix = `arc-${state.companyId}-${state.roleId}-`
+  return EVENTS.filter((event) => event.id.startsWith(prefix) && isAvailable(event, state))
+    .sort((left, right) => arcChapter(left.id) - arcChapter(right.id))[0]
+}
+
+function arcChapter(id: string): number {
+  const match = /-(\d+)$/.exec(id)
+  return match ? Number(match[1]) : 99
 }
 
 function yearCard(state: GameState): Card {
@@ -475,7 +496,7 @@ function layoffCard(state: GameState): Card {
     text: `${LAYOFF_LINE[state.companyId]}你今年的绩效是 {grade}。纸页朝下，像还想再礼貌一会儿。`,
     choices: [
       {
-        label: '签字，拿补偿离开',
+        label: '在补偿协议上签字，拿钱离开这家公司',
         outcomes: [
           {
             weight: 1,
@@ -486,7 +507,7 @@ function layoffCard(state: GameState): Card {
         ],
       },
       {
-        label: '请求留任观察',
+        label: '请求留下来，并接受下个季度被列入观察',
         outcomes: [
           {
             weight: 4,
@@ -637,7 +658,7 @@ function warningCard(state: GameState): Card {
         ],
       },
       {
-        label: '开始认真看外面的机会',
+        label: '更新简历，开始看外面的工作机会',
         outcomes: [
           {
             weight: 1,
@@ -670,7 +691,7 @@ function bustCard(state: GameState): Card {
         ],
       },
       {
-        label: '再去找一笔过桥的钱',
+        label: '再给投资人打电话，求一笔能发下个月工资的钱',
         outcomes: [
           {
             weight: 3,
@@ -687,7 +708,7 @@ function bustCard(state: GameState): Card {
         ],
       },
       {
-        label: '把应收和设备变成几个月工资',
+        label: '把还没到账的货款和旧设备卖掉，换成几个月工资',
         min: { skill: 50 },
         outcomes: [
           {
@@ -713,17 +734,26 @@ function storyCard(state: GameState, winter = false): Card {
     if (!hadReview && freshReviews.length) return present(state, pickWeighted(freshReviews, eventWeight, state))
   }
 
-  const fresh = available.filter((event) => state.seen[event.id] == null)
+  const arc = nextArcChapter(state)
+  if (arc) return present(state, arc)
+
+  const fresh = available.filter((event) => state.seen[event.id] == null && !event.id.startsWith('arc-'))
+  const tailored = fresh.filter((event) =>
+    Boolean(event.companies?.includes(state.companyId)) || Boolean(event.roles?.includes(state.roleId)),
+  )
+  const source = tailored.length ? tailored : fresh
+  const signature = source.find((event) => COMPANY_STORIES.some((story) => story.id === event.id))
+  if (signature) return present(state, signature)
   if (state.quartersPlayed === (state.seed % 2 === 0 ? 2 : 1)) {
-    const local = fresh.filter((event) => event.companies?.length === 1)
+    const local = source.filter((event) => event.companies?.length === 1)
     if (local.length) return present(state, pickWeighted(local, eventWeight, state))
   }
-  const specialty = fresh.filter((event) => event.roles?.length === 1)
+  const specialty = source.filter((event) => event.roles?.length === 1)
   const recentlyFeatured = EVENTS.some((event) =>
     event.roles?.length === 1 && event.roles[0] === state.roleId
       && state.quartersPlayed - (state.seen[event.id] ?? -Infinity) < RULES.repeatGap,
   )
-  const pool = specialty.length && !recentlyFeatured ? specialty : fresh.length ? fresh : available
+  const pool = specialty.length && !recentlyFeatured ? specialty : source.length ? source : available.filter((event) => !event.id.startsWith('arc-'))
   const event = pool.length
     ? pickWeighted(pool, eventWeight, state)
     : CALM_EVENT

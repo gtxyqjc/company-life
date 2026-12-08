@@ -39,34 +39,53 @@ function calmStep(state: GameState): GameState {
 }
 
 describe('开局', () => {
-  it('同一公司和岗位会抽到不同的开局，指定种子可复现', () => {
-    const cards = new Set<string>()
-    for (let seed = 1; seed <= 48; seed++) {
-      const state = base('bigtech', seed)
-      cards.add(state.card.id)
-      expect(state.card).toEqual(base('bigtech', seed).card)
-      expect(state.seen[state.card.id]).toBe(0)
+  it('同一公司和岗位的开局固定且可复现，换岗位就是另一条冒险', () => {
+    const first = base('bigtech', 1)
+    expect(first.card.id).toBe('arc-bigtech-dev-1')
+    expect(first.seen[first.card.id]).toBe(0)
+    for (let seed = 2; seed <= 12; seed++) {
+      expect(base('bigtech', seed).card).toEqual(first.card)
     }
-    expect(cards.size).toBeGreaterThanOrEqual(4)
+    const pm = createGame({ name: '测试', companyId: 'bigtech', roleId: 'pm', attrs: steady, seed: 1 })
+    expect(pm.card.id).toBe('arc-bigtech-pm-1')
+    expect(pm.card.title).not.toBe(first.card.title)
+    const openings = new Set(
+      COMPANIES.flatMap((company) =>
+        companyRoles(company.id).map(
+          (role) =>
+            createGame({ name: '测试', companyId: company.id, roleId: role.id, attrs: steady, seed: 1 }).card.id,
+        ),
+      ),
+    )
+    expect(openings.size).toBeGreaterThanOrEqual(30)
   })
 
   it('各公司的支线都能通过真实选择走到对应结局', () => {
     for (const company of COMPANIES) {
       const story = COMPANY_STORIES.find((event) => event.companies?.includes(company.id))!
       expect(CAREER_ENDINGS.some((ending) => ending.id === story.id)).toBe(true)
-      let reached = false
-      for (let seed = 1; seed <= 48 && !reached; seed++) {
-        let state = createGame({ name: '测', attrs: steady, roleId: companyRoles(company.id)[0].id, companyId: company.id, seed })
-        if (state.card.id !== story.id) continue
-        state = playUntil(state, (s) => {
-          const options = enabled(s)
-          const storyAction = options.find((i) => s.card.choices[i].outcomes.some((o) =>
-            o.ending === story.id || o.flag?.sideProject))
-          return storyAction ?? options.find((i) => !choose(s, i).result?.endingId) ?? options[0]
-        })
-        reached = state.endingId === story.id
+      let state = createGame({
+        name: '测',
+        attrs: steady,
+        roleId: companyRoles(company.id)[0].id,
+        companyId: company.id,
+        seed: 1,
+      })
+      for (let guard = 0; guard < 80 && state.phase !== 'ending' && state.card.id !== story.id; guard += 1) {
+        const options = enabled(state)
+        const safe = options.find((index) => state.card.choices[index].outcomes.some((outcome) => !outcome.ending))
+        state = choose(state, safe ?? options[0])
+        if (state.phase === 'result') state = continueGame(state)
       }
-      expect(reached, company.name).toBe(true)
+      expect(state.card.id, company.name).toBe(story.id)
+      state = playUntil(state, (current) => {
+        const options = enabled(current)
+        const storyAction = options.find((index) =>
+          current.card.choices[index].outcomes.some((outcome) => outcome.ending === story.id || outcome.flag?.sideProject),
+        )
+        return storyAction ?? options.find((index) => !choose(current, index).result?.endingId) ?? options[0]
+      })
+      expect(state.endingId, company.name).toBe(story.id)
     }
   })
   it('同一颗种子走出同一条季度', () => {
@@ -220,6 +239,19 @@ describe('事件排期', () => {
     }
     expect(ids.size).toBeGreaterThanOrEqual(3)
   })
+  it('大厂开发的前三季顺着同一条岗位冒险往下走', () => {
+    let state = base('bigtech', 3)
+    const ids = [state.card.id]
+    for (let index = 0; index < 2; index += 1) {
+      state = continueGame(choose(state, 0))
+      ids.push(state.card.id)
+    }
+    expect(ids).toEqual(['arc-bigtech-dev-1', 'arc-bigtech-dev-2', 'arc-bigtech-dev-3'])
+    for (const event of EVENTS.filter((item) => ids.includes(item.id))) {
+      for (const choice of event.choices) expect(choice.label.length).toBeGreaterThanOrEqual(12)
+    }
+  })
+
   it('各岗位在入职后的第一个普通回合都有专属事件', () => {
     for (const role of ROLES) {
       const state = createGame({ name: '测', companyId: 'foreign', roleId: role.id, attrs: steady, seed: 42 })
@@ -385,10 +417,61 @@ describe('选择提示和长期状态', () => {
     const state = base()
     state.flags.married = true
     expect(upgradeGame(state, steady).flags).toMatchObject({ partner: true, married: false })
-    const wedding = EVENTS.find(({ id }) => id === 'wedding')!
-    state.log.unshift({ when: '第 2 年 · 夏', title: wedding.title, text: '婚礼' })
+    state.log.unshift({ when: '第 2 年 · 夏', title: '婚礼和上线在同一个月', text: '婚礼' })
     expect(upgradeGame(state, steady).flags).toMatchObject({ partner: true, married: true })
     expect(upgradeGame(state, steady).stamina).toBe(steady.body)
+  })
+
+  it('感情和房子顺着同一条线往下走，没开始就不会硬续', () => {
+    const romance = EVENTS.find((event) => event.id === 'romance-bigtech-1')!
+    const sequel = EVENTS.find((event) => event.id === 'romance-bigtech-2')!
+    expect(sequel.when!(base())).toBe(false)
+    let state = base('bigtech', 1)
+    state.card = { id: romance.id, title: romance.title, text: romance.text, choices: romance.choices }
+    state.seen[romance.id] = state.quartersPlayed
+    const yes = romance.choices.findIndex((choice) => choice.outcomes.some((outcome) => outcome.flag?.partner))
+    state = continueGame(choose(state, yes))
+    expect(state.flags.partner).toBe(true)
+    expect(state.card.id).not.toBe(sequel.id)
+    state = calmStep(state)
+    expect(state.card.id).toBe(sequel.id)
+    expect(state.card.title).toContain('许澄')
+
+    let declined = base('bigtech', 1)
+    declined.card = { id: romance.id, title: romance.title, text: romance.text, choices: romance.choices }
+    declined.seen[romance.id] = declined.quartersPlayed
+    const no = romance.choices.findIndex((choice) => !choice.outcomes.some((outcome) => outcome.flag?.partner))
+    declined = continueGame(choose(declined, no))
+    expect(declined.flags.partner).toBe(false)
+    for (let index = 0; index < 4; index += 1) declined = calmStep(declined)
+    expect(declined.card.id).not.toBe(sequel.id)
+
+    const deed = EVENTS.find((event) => event.id === 'house-bigtech-1')!
+    const rooms = EVENTS.find((event) => event.id === 'house-bigtech-2')!
+    let housed = base('bigtech', 1)
+    housed.money = 300000
+    expect(deed.when!(housed)).toBe(true)
+    housed.card = { id: deed.id, title: deed.title, text: deed.text, choices: deed.choices }
+    housed.seen[deed.id] = housed.quartersPlayed
+    const buy = deed.choices.findIndex((choice) => choice.outcomes.some((outcome) => outcome.flag?.house))
+    housed = continueGame(choose(housed, buy))
+    expect(housed.flags.house).toBe(true)
+    housed = calmStep(housed)
+    expect(housed.card.id).toBe(rooms.id)
+    expect(housed.card.title).toContain('7 栋')
+
+    const romanceTitles = COMPANIES.map((company) => EVENTS.find((event) => event.id === `romance-${company.id}-1`)!.title)
+    const houseTitles = COMPANIES.map((company) => EVENTS.find((event) => event.id === `house-${company.id}-1`)!.title)
+    expect(new Set(romanceTitles).size).toBe(COMPANIES.length)
+    expect(new Set(houseTitles).size).toBe(COMPANIES.length)
+    for (const company of COMPANIES) {
+      for (const chapter of [1, 2, 3]) {
+        const event = EVENTS.find((item) => item.id === `romance-${company.id}-${chapter}`)!
+        expect(event.choices.every((choice) => choice.label.length >= 12)).toBe(true)
+        expect(JSON.stringify(event)).not.toContain('石斑鱼')
+        expect(JSON.stringify(event)).not.toContain('打印机')
+      }
+    }
   })
 })
 
